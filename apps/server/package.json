@@ -1,0 +1,23 @@
+{
+  "name": "@cutl/server",
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@cutl/shared": "workspace:*",
+    "elysia": "1.4.19",
+    "@elysiajs/openapi": "1.4.17"
+  },
+  "devDependencies": {
+    "@opentelemetry/api-logs": "0.208.0",
+    "@opentelemetry/resources": "2.3.0",
+    "@opentelemetry/sdk-logs": "0.208.0",
+    "@opentelemetry/exporter-logs-otlp-proto": "0.208.0"
+  }
+}

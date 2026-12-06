@@ -5,8 +5,8 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "Installing cutl CLI for Windows..." -ForegroundColor Cyan
 
-# Detect architecture
-$arch = if ([Environment]::Is64BitOperatingSystem) { "x86_64" } else { "i686" }
+# Detect architecture (only x86_64 builds are released)
+$arch = "x86_64"
 $platform = "windows-$arch"
 
 # Installation directory
@@ -23,8 +23,8 @@ $release = Invoke-RestMethod -Uri $releaseUrl
 $version = $release.tag_name
 Write-Host "Latest version: $version"
 
-# Find the Windows asset
-$assetName = "cutl-$platform.zip"
+# Find the Windows asset (tar.gz, same naming as the shell platform targets)
+$assetName = "cutl-$platform.tar.gz"
 $asset = $release.assets | Where-Object { $_.name -eq $assetName }
 
 if (-not $asset) {
@@ -35,19 +35,42 @@ if (-not $asset) {
 $downloadUrl = $asset.browser_download_url
 Write-Host "Downloading from: $downloadUrl"
 
-# Download the archive
-$zipPath = "$env:TEMP\cutl-$platform.zip"
-Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath
+# Download the archive and its SHA256 checksum
+$archivePath = "$env:TEMP\cutl-$platform.tar.gz"
+Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
 
-# Extract
+$sha256 = $null
+try {
+    $checksum = Invoke-RestMethod -Uri "$downloadUrl.sha256"
+    if ($checksum) {
+        $sha256 = ($checksum -split '\s+')[0]
+    }
+} catch {
+    Write-Host "Checksum asset not available; skipping verification" -ForegroundColor Yellow
+}
+
+if ($sha256) {
+    Write-Host "Verifying checksum..."
+    $actual = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLower()
+    if ($actual -ne $sha256.ToLower()) {
+        Write-Host "Error: Checksum verification failed" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Checksum OK"
+}
+
+# Extract (tar is available on Windows 10+)
 Write-Host "Extracting..."
-Expand-Archive -Path $zipPath -DestinationPath $env:TEMP -Force
+$extractDir = "$env:TEMP\cutl-extract"
+New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+tar -xzf $archivePath -C $extractDir
 
 # Move binary to install directory
-Move-Item -Path "$env:TEMP\cutl.exe" -Destination "$installDir\cutl.exe" -Force
+Move-Item -Path "$extractDir\cutl.exe" -Destination "$installDir\cutl.exe" -Force
 
 # Clean up
-Remove-Item -Path $zipPath -Force
+Remove-Item -Path $archivePath -Force
+Remove-Item -Path $extractDir -Recurse -Force
 
 Write-Host "`n✓ Installed to $installDir\cutl.exe" -ForegroundColor Green
 

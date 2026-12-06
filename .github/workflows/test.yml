@@ -2,114 +2,69 @@ name: Tests
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
   pull_request:
-    branches:
-      - master
+    branches: [master]
 
-env:
-  RUST_BACKTRACE: 1
-  CARGO_TERM_COLOR: always
+permissions:
+  contents: read
 
 jobs:
+  quality:
+    name: Lint and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+      - name: Format check
+        run: bun run format:check
+      - name: Typecheck
+        run: bun run typecheck
+
   test:
-    name: Run Tests
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8.2.1-alpine
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      REDIS_TEST_URL: redis://127.0.0.1:16379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Unit + integration tests
+        run: bun run test:integration
+
+  build:
+    name: Build all workspaces
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          toolchain: stable
-          profile: minimal
-          override: true
-          components: rustfmt, clippy
-
-      - name: Cache cargo registry
-        uses: actions/cache@v3
-        with:
-          path: ~/.cargo/registry
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-registry-
-
-      - name: Cache cargo index
-        uses: actions/cache@v3
-        with:
-          path: ~/.cargo/git
-          key: ${{ runner.os }}-cargo-git-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-git-
-
-      - name: Cache cargo build
-        uses: actions/cache@v3
-        with:
-          path: target
-          key: ${{ runner.os }}-cargo-build-target-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-build-target-
-
-      - name: Check formatting
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all -- --check
-
-      - name: Run clippy
-        uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: --workspace --all-targets --all-features -- -D warnings
-
-      - name: Run tests (CLI)
-        uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: -p cutl --verbose
-
-      - name: Run tests (Server)
-        uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: -p cutl-server --verbose
-
-      - name: Run all workspace tests
-        uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: --workspace --verbose
-
-  build-check:
-    name: Build Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          profile: minimal
-          override: true
-
-      - name: Build CLI
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: -p cutl --verbose
-
-      - name: Build Server
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: -p cutl-server --verbose
-
-      - name: Build workspace
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: --workspace --verbose
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build web
+        run: bun run web:build
+      - name: Build CLI (current platform smoke)
+        run: bun run --cwd apps/cli compile
+      - name: Build and package extension
+        run: bun run extension:package

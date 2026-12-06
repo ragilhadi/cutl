@@ -1,108 +1,76 @@
-.PHONY: help build run stop logs clean rebuild shell test test-cli test-server fmt fmt-check clippy ci build-cli build-server build-all
+.PHONY: help install dev build test lint fmt typecheck ci clean \
+        docker-build docker-up docker-down docker-logs docker-shell \
+        extension-build extension-package cli-compile
 
-# Default target
 help:
-	@echo "cutl - URL Shortener"
-	@echo ""
-	@echo "Docker Targets:"
-	@echo "  build       - Build the Docker image"
-	@echo "  run         - Run the container in detached mode"
-	@echo "  stop        - Stop the running container"
-	@echo "  logs        - Show container logs"
-	@echo "  clean       - Stop and remove containers and volumes"
-	@echo "  rebuild     - Rebuild and restart the container"
-	@echo "  shell       - Open a shell in the running container"
-	@echo ""
-	@echo "Test Targets:"
-	@echo "  test        - Run all tests"
-	@echo "  test-cli    - Run CLI tests"
-	@echo "  test-server - Run server tests"
-	@echo ""
-	@echo "CI/CD Targets:"
-	@echo "  fmt         - Format all code"
-	@echo "  fmt-check   - Check code formatting"
-	@echo "  clippy      - Run clippy linter"
-	@echo "  ci          - Run all CI checks (fmt, clippy, test)"
-	@echo ""
-	@echo "Build Targets:"
-	@echo "  build-cli   - Build CLI binary"
-	@echo "  build-server - Build server binary"
-	@echo "  build-all   - Build entire workspace"
+	@echo "Targets:"
+	@echo "  install            - bun install --frozen-lockfile"
+	@echo "  dev                - run API server + web dev servers"
+	@echo "  build              - typecheck + build web bundle"
+	@echo "  test               - unit + integration tests (needs ephemeral Redis)"
+	@echo "  lint / fmt         - Biome checks / fixes"
+	@echo "  typecheck          - tsc --noEmit across workspaces"
+	@echo "  ci                 - lint + fmt check + typecheck + test"
+	@echo "  cli-compile        - standalone CLI binary (current platform)"
+	@echo "  extension-build    - build Chrome extension into apps/extension/dist"
+	@echo "  extension-package  - zip + sha256 release artifact"
+	@echo "  docker-build       - build the API image"
+	@echo "  docker-up/down     - start/stop compose stack (API + Redis)"
+	@echo "  docker-logs/shell  - follow logs / shell into the API container"
+	@echo "  clean              - remove build artifacts"
 
-# Build the Docker image
+install:
+	bun install --frozen-lockfile
+
+dev:
+	bun run server:dev & bun run web:dev
+
 build:
-	docker-compose build
+	bun run typecheck && bun run web:build
 
-# Run the container
-run:
-	docker-compose up -d
+test:
+	bun run test
 
-# Stop the container
-stop:
-	docker-compose down
+lint:
+	bun run lint
 
-# Show logs
-logs:
-	docker-compose logs -f cutl-server
+lint-fix:
+	bun run lint:fix
 
-# Clean everything
-clean: stop
-	docker-compose down -v
-	docker system prune -f
-
-# Rebuild and restart
-rebuild:
-	docker-compose down
-	docker-compose build --no-cache
-	docker-compose up -d
-
-# Open shell in container
-shell:
-	docker-compose exec cutl-server /bin/bash
-
-# Run all tests
-test: test-cli test-server
-
-# Run CLI tests
-test-cli:
-	@echo "Running CLI tests..."
-	cargo test --manifest-path cli/Cargo.toml
-
-# Run server tests
-test-server:
-	@echo "Running server tests..."
-	cargo test --manifest-path server/Cargo.toml
-
-# Format all code
 fmt:
-	@echo "Formatting code..."
-	cargo fmt --all
+	bun run format
 
-# Check code formatting
 fmt-check:
-	@echo "Checking code formatting..."
-	cargo fmt --all -- --check
+	bun run format:check
 
-# Run clippy linter
-clippy:
-	@echo "Running clippy..."
-	cargo clippy --workspace --all-targets --all-features -- -D warnings
+typecheck:
+	bun run typecheck
 
-# Build CLI binary
-build-cli:
-	@echo "Building CLI..."
-	cargo build -p cutl --verbose
+ci: fmt-check lint typecheck test
 
-# Build server binary
-build-server:
-	@echo "Building server..."
-	cargo build -p cutl-server --verbose
+cli-compile:
+	bun run cli:compile
 
-# Build entire workspace
-build-all:
-	@echo "Building workspace..."
-	cargo build --workspace --verbose
+extension-build:
+	bun run extension:build
 
-# Run all CI checks (same as GitHub Actions test workflow)
-ci: fmt-check clippy test build-all
-	@echo "✅ All CI checks passed!"
+extension-package:
+	bun run extension:package
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f
+
+docker-shell:
+	docker compose exec cutl sh
+
+clean:
+	rm -rf apps/web/dist apps/extension/dist apps/cli/dist apps/server/dist cutl-chrome-extension-*.zip cutl-chrome-extension-*.zip.sha256

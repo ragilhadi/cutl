@@ -78,6 +78,19 @@ if ! curl -L -o "$TMP_DIR/cutl.tar.gz" "$DOWNLOAD_URL"; then
     exit 1
 fi
 
+# Verify the SHA256 checksum published alongside the asset
+CHECKSUM_URL="$DOWNLOAD_URL.sha256"
+if curl -sfL -o "$TMP_DIR/cutl.tar.gz.sha256" "$CHECKSUM_URL"; then
+    echo "Verifying checksum..."
+    (cd "$TMP_DIR" && sha256sum -c cutl.tar.gz.sha256) || {
+        echo "Error: Checksum verification failed"
+        exit 1
+    }
+    echo "Checksum OK"
+else
+    echo "Warning: checksum file not available; skipping verification"
+fi
+
 # Extract the binary
 echo "Extracting..."
 tar -xzf "$TMP_DIR/cutl.tar.gz" -C "$TMP_DIR"
