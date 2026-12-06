@@ -2,164 +2,119 @@ name: Release
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
     paths:
-      - 'version/version'
+      - "version/version"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  check-version:
-    name: Check Version and Create Release
+  release:
+    name: Build and publish release artifacts
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.read_version.outputs.version }}
-      should_release: ${{ steps.check_tag.outputs.should_release }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v4
 
-      - name: Read version from file
-        id: read_version
+      - name: Read version
+        id: version
         run: |
-          VERSION=$(cat version/version | tr -d '[:space:]')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Version from file: $VERSION"
+          VERSION=$(sed -e 's/^v//' version/version | tr -d '[:space:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check if tag exists
-        id: check_tag
+      - name: Skip if tag already exists
+        id: skip
         run: |
-          VERSION="${{ steps.read_version.outputs.version }}"
-          if git rev-parse "$VERSION" >/dev/null 2>&1; then
-            echo "Tag $VERSION already exists, skipping release"
-            echo "should_release=false" >> $GITHUB_OUTPUT
+          if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.tag }}" | grep -q "${{ steps.version.outputs.tag }}"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag already exists; skipping release."
           else
-            echo "Tag $VERSION does not exist, will create release"
-            echo "should_release=true" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-  create-release:
-    name: Create Release
-    needs: check-version
-    if: needs.check-version.outputs.should_release == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        if: steps.skip.outputs.exists == 'false'
+        with:
+          bun-version: 1.4.4
 
-      - name: Create Git Tag
+      - name: Install dependencies
+        if: steps.skip.outputs.exists == 'false'
+        run: bun install --frozen-lockfile
+
+      # CLI matrix: bun --compile standalone executables.
+      # Asset naming convention: cutl-<platform>.tar.gz
+      # (linux/darwin x86_64 + aarch64, windows-x86_64) with SHA256 checksums.
+      - name: Compile and package CLI binaries
+        if: steps.skip.outputs.exists == 'false'
         run: |
-          VERSION="${{ needs.check-version.outputs.version }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$VERSION" -m "Release $VERSION"
-          git push origin "$VERSION"
+          VERSION="${{ steps.version.outputs.version }}"
+          mkdir -p release
+          build() {
+            local target=$1 platform=$2
+            bun run --cwd apps/cli "compile:${target}"
+            local bin=apps/cli/dist/cutl
+            [ "$platform" = "windows-x86_64" ] && bin=apps/cli/dist/cutl.exe
+            (cd apps/cli/dist && tar -czf "${OLDPWD}/release/cutl-${platform}.tar.gz" "$(basename "$bin")")
+            sha256sum "release/cutl-${platform}.tar.gz" > "release/cutl-${platform}.tar.gz.sha256"
+          }
+          build linux-x64 linux-x86_64
+          build linux-arm64 linux-aarch64
+          build darwin-x64 darwin-x86_64
+          build darwin-arm64 darwin-aarch64
+          build windows-x64 windows-x86_64
+
+      - name: Package Chrome extension
+        if: steps.skip.outputs.exists == 'false'
+        run: bun run extension:package
+
+      - name: Build and publish server image (multiarch)
+        if: steps.skip.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to Docker Hub
+        if: steps.skip.outputs.exists == 'false'
+        continue-on-error: true
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          else
+            echo "Docker Hub secrets not configured; skipping image publish"
+          fi
+      - name: Push image
+        if: steps.skip.outputs.exists == 'false' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            -t "$DOCKERHUB_USERNAME/cutl:v$VERSION" -t "$DOCKERHUB_USERNAME/cutl:latest" \
+            --push .
 
       - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: steps.skip.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.check-version.outputs.version }}
-          release_name: Release ${{ needs.check-version.outputs.version }}
-          draft: false
-          prerelease: false
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: cutl ${{ steps.version.outputs.tag }}
+          files: |
+            release/cutl-*.tar.gz
+            release/cutl-*.tar.gz.sha256
+            cutl-chrome-extension-*.zip
+            cutl-chrome-extension-*.zip.sha256
           body: |
-            ## cutl CLI ${{ needs.check-version.outputs.version }}
-            
-            Automated release created from version file.
-            
-            ### Installation
-            
-            **Linux / macOS / Git Bash:**
-            ```bash
-            curl -fsSL https://raw.githubusercontent.com/ragilhadi/cutl/master/install-from-release.sh | bash
-            ```
-            
-            **Windows (PowerShell):**
-            ```powershell
-            irm https://raw.githubusercontent.com/ragilhadi/cutl/master/install-from-release.ps1 | iex
-            ```
-            
-            Or download the binary for your platform from the assets below.
+            cutl ${{ steps.version.outputs.tag }}
 
-  build-and-upload:
-    name: Build and Upload
-    needs: [check-version, create-release]
-    if: needs.check-version.outputs.should_release == 'true'
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            platform: linux-x86_64
-          - os: ubuntu-22.04
-            target: aarch64-unknown-linux-gnu
-            platform: linux-aarch64
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            platform: darwin-x86_64
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            platform: darwin-aarch64
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            platform: windows-x86_64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+            Artifacts:
+            - `cutl-<platform>.tar.gz` — self-contained CLI binaries (no Bun install needed)
+            - `.sha256` sidecars — verify with `sha256sum -c`
+            - `cutl-chrome-extension-<version>.zip` — Manifest V3 extension (manual load or store submission)
 
-      - name: Install Rust
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          target: ${{ matrix.target }}
-          override: true
-
-      - name: Install cross-compilation tools (Linux ARM)
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-          echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-          echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
-
-      - name: Build CLI
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: --release --target ${{ matrix.target }} -p cutl
-
-      - name: Package binary (Unix)
-        if: matrix.os != 'windows-latest'
-        run: |
-          cd target/${{ matrix.target }}/release
-          tar -czf cutl-${{ matrix.platform }}.tar.gz cutl
-          mv cutl-${{ matrix.platform }}.tar.gz ${{ github.workspace }}/
-
-      - name: Package binary (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          cd target/${{ matrix.target }}/release
-          tar -czf cutl-${{ matrix.platform }}.tar.gz cutl.exe
-          move cutl-${{ matrix.platform }}.tar.gz ${{ github.workspace }}/
-        shell: cmd
-
-      - name: Upload Release Asset
-        uses: actions/upload-release-asset@v1
+            Install: `curl -fsSL https://raw.githubusercontent.com/ragilhadi/cutl/master/install-from-release.sh | bash`
+            Requirements: Bun 1.4+ to build from source; Redis for the runtime database.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: ./cutl-${{ matrix.platform }}.tar.gz
-          asset_name: cutl-${{ matrix.platform }}.tar.gz
-          asset_content_type: application/gzip

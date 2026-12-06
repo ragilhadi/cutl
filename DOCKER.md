@@ -1,129 +1,78 @@
-# Docker Deployment
+# Docker deployment
 
-## Quick Start
+cutl ships as **one API container plus one Redis container**. The API
+serves the web UI from `/` when built in. Redis is the only runtime database:
+links expire natively (AOF persistence keeps them across restarts).
 
-```bash
-# Start backend only
-docker-compose up -d cutl-server
+## Files
 
-# Start frontend + backend
-docker-compose up -d
+- `apps/server/Dockerfile` — multi-stage Bun build (pinned image), non-root
+  runtime, exec-form entrypoint so SIGTERM reaches the process.
+- `docker-compose.yml` — `cutl` (port 127.0.0.1:3000) + `redis:8.2.1-alpine`
+  (AOF `appendfsync everysec`, `maxmemory 256mb`, `maxmemory-policy
+  noeviction`, persistent `redis-data` volume, healthchecks).
 
-# View logs
-docker-compose logs -f
-
-# Stop services
-docker-compose down
-```
-
-## Services
-
-### Backend (cutl-server)
-- **Port**: 3233
-- **Container**: `cutl-server`
-- **Database**: SQLite persisted in `cutl-data` volume
-
-### Frontend (cutl-frontend)
-- **Port**: 3234
-- **Container**: `cutl-frontend`
-- **Purpose**: Serves static web UI
-
-**Note**: The frontend is independent and calls the API at the URL configured in `frontend/src/config.ts`.
-
-## Frontend Deployment Options
-
-The frontend is a **static site** that can be deployed anywhere:
-
-### Option 1: Docker (Current Setup)
-```bash
-docker-compose up -d cutl-frontend
-# Access at http://localhost:3234
-```
-
-### Option 2: Deploy to Vercel
-```bash
-cd frontend
-npm run build
-vercel deploy dist
-```
-
-### Option 3: Deploy to Netlify
-```bash
-cd frontend
-npm run build
-# Drag and drop dist/ folder to Netlify
-```
-
-### Option 4: GitHub Pages
-```bash
-cd frontend
-npm run build
-# Push dist/ contents to gh-pages branch
-```
-
-## API Configuration
-
-The frontend API endpoint is configured in `frontend/src/config.ts`:
-
-```typescript
-// For production (calling https://cutl.my.id)
-export const API_BASE_URL = 'https://cutl.my.id';
-
-// For local development
-// export const API_BASE_URL = 'http://localhost:3233';
-```
-
-**Important**: Edit this file BEFORE building if you want to change the API endpoint.
+## Quick start
 
 ```bash
-cd frontend
-# Edit src/config.ts
-npm run build
-docker-compose up -d --build cutl-frontend
+cp .env.example .env
+#   BASE_URL      -> your public origin (used to build short links)
+#   AUTH_TOKEN    -> set to require a bearer token on /shorten
+#   RATE_LIMIT_HMAC_SECRET -> required when rate limiting is on in production
+docker compose up -d
+curl http://127.0.0.1:3000/health   # liveness
+curl http://127.0.0.1:3000/ready    # readiness (checks Redis)
 ```
 
-## Standalone Frontend Docker
+Behind a reverse proxy (Cloudflare, Nginx, Traefik): route `cutl.my.id` to
+the API and configure `TRUSTED_PROXY_CIDRS` to the proxy network so forwarded
+client IPs are honored only from trusted sources; keep the API off the public
+interface (`127.0.0.1:3000` binding is intentional). Do not cache redirects
+or keep visitor access logs if privacy matters; a separate web host
+(`web.cutl.my.id`) also works — add it to `CORS_ORIGINS`.
 
-Build and run just the frontend:
+## Health and troubleshooting
+
+- `/health` — process liveness (always `200` when serving).
+- `/ready` — `503` means Redis is not answering: check the redis container,
+  `docker compose logs redis`, memory (`maxmemory 256mb`, noeviction will
+  cause writes to fail instead of evicting links).
+- Redis outage returns `503` for link operations; it never falls back to a
+  false `404`.
+
+## Persistence and backups
+
+Redis persists via AOF (`appendfsync everysec`). Writes within the last
+second can be lost on a crash. Schedule backups:
 
 ```bash
-cd frontend
-docker build -t cutl-frontend .
-docker run -p 3234:80 cutl-frontend
+docker compose exec redis redis-cli BGSAVE
+docker cp cutl-redis:/data/dump.rdb backup/dump-$(date +%F).rdb
 ```
 
-## Building Images
+Verify restore drills on a disposable Redis before relying on them. Never
+run `docker compose down -v` on production — it deletes the data volume.
+
+## Observability
+
+Container stdout is structured JSON (Bun log rotation recommended, e.g.
+`--log-driver json-file --log-opt max-size=10m --log-opt max-file=3`). To
+export OTLP logs, set `OTEL_ENABLED=true` and point
+`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` at a private-network Alloy instance (see
+`deploy/observability/config.alloy.example`). Choose **one** remote pipeline
+(OTLP push or stdout tailing) to avoid duplicate ingestion.
+
+## Building the image
 
 ```bash
-# Build all
-docker-compose build
-
-# Build specific service
-docker-compose build cutl-frontend
-docker-compose build cutl-server
-
-# Rebuild and start
-docker-compose up -d --build
+docker build -f apps/server/Dockerfile -t cutl-server:latest .
+# multiarch:
+docker buildx build --platform linux/amd64,linux/arm64 -t cutl-server:latest .
 ```
 
-## Troubleshooting
+## Notes
 
-### Frontend can't reach backend
-Edit `frontend/src/config.ts` to point to the correct backend URL, then rebuild:
-```bash
-cd frontend
-npm run build
-docker-compose up -d --build cutl-frontend
-```
-
-### View logs
-```bash
-docker-compose logs -f cutl-frontend
-docker-compose logs -f cutl-server
-```
-
-### Reset everything
-```bash
-docker-compose down -v  # Removes volumes too!
-docker-compose up -d --build
-```
+- Resource notes: Redis at 256mb with container headroom ~512-768 MiB
+  (measure AOF rewrite overhead in your environment).
+- Redis is not exposed publicly. If it must be remote, use ACL/password +
+  TLS and never log `REDIS_URL`.

@@ -1,57 +1,64 @@
 services:
-  # Frontend web UI (optional - can be deployed separately)
-  cutl-frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: cutl-frontend
-    restart: unless-stopped
-    ports:
-      - "3234:3234"
-    # Note: Frontend calls API at configured URL in src/config.ts
-    # By default it calls https://cutl.my.id/shorten
-    # For local development, change to http://localhost:3233
-
-  # Backend API server
-  cutl-server:
+  # Backend API server (serves the bundled web UI at /)
+  cutl:
     build:
       context: .
-      dockerfile: server/Dockerfile
-    container_name: cutl-server
+      dockerfile: apps/server/Dockerfile
+    container_name: cutl
     restart: unless-stopped
-    user: "0:0"
+    stop_grace_period: 20s
     ports:
-      - "3233:3233"
-    volumes:
-      # Persist SQLite database
-      - cutl-data:/data
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - .env
     environment:
-      # SQLite database path
-      - DATABASE_URL=sqlite:/data/cutl.db
-
-      # Base URL for generating short links
-      # Defaults to localhost - override with your actual domain via cloudflared
-      - BASE_URL=http://localhost:3233
-
-      # Server bind address
-      - BIND_ADDRESS=0.0.0.0:3233
-
-      # Optional: Enable authentication
-      # Uncomment and set a secure token to enable API authentication
-      # - AUTH_TOKEN=your-secret-token-here
-
-      # Optional: Set log level
-      # - RUST_LOG=info
+      HOST: 0.0.0.0
+      PORT: 3000
+      # Base URL for generating short links (set to your public domain)
+      BASE_URL: https://cutl.my.id
+      REDIS_URL: redis://redis:6379
+      WEB_DIST: /app/web-dist
+      APP_VERSION: 2.0.0
+      # Optional: enable auth (uncomment and set a secure token)
+      # AUTH_TOKEN: your-secret-token-here
+      # Optional: stable rate-limit identity secret (required when auth is on in production)
+      # RATE_LIMIT_HMAC_SECRET: another-secure-secret
+      # Optional remote OTLP logs (leave OTEL_ENABLED=false to stay local-only)
+      # OTEL_ENABLED: "true"
+      # OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://alloy:4318/v1/logs
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3233/shorten"]
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 3s
       retries: 3
       start_period: 5s
 
+  redis:
+    # Pin an exact supported Redis version; 8.x required by Bun's client features.
+    image: redis:8.2.1-alpine
+    container_name: cutl-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
 volumes:
-  cutl-data:
+  redis-data:
     driver: local
-
-# Note: Services are on the default network. Remove 'networks' from frontend service
-

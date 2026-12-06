@@ -20,6 +20,20 @@ Cargo.lock
 .env
 .env.local
 
+# Node/Bun
+node_modules/
+dist/
+coverage/
+
+# Bun extension build artifacts
+apps/extension/dist/
+
+# Release artifacts built locally
+cutl-chrome-extension-*.zip
+cutl-chrome-extension-*.zip.sha256
+release/
+
+
 # OS
 .DS_Store
 Thumbs.db
