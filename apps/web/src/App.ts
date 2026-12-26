@@ -4,54 +4,44 @@ import { createInstallGuide } from './components/InstallGuide'
 import { createResultCard } from './components/ResultCard'
 import { createShortenForm } from './components/ShortenForm'
 
-// ── Theme helpers ─────────────────────────────────────────────────
+type Theme = 'dark' | 'light'
+
 const THEME_KEY = 'cutl-theme'
 
-function getTheme(): 'dark' | 'light' {
-  const stored = localStorage.getItem(THEME_KEY)
-  if (stored === 'dark' || stored === 'light') return stored
+function getTheme(): Theme {
+  try {
+    const stored = localStorage.getItem(THEME_KEY)
+    if (stored === 'dark' || stored === 'light') return stored
+  } catch {
+    // The interface still works when browser storage is unavailable.
+  }
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function applyTheme(theme: 'dark' | 'light'): void {
+function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark')
-  localStorage.setItem(THEME_KEY, theme)
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', theme === 'dark' ? '#141621' : '#f6f7fb')
 }
 
-function toggleTheme(): void {
-  const next = getTheme() === 'dark' ? 'light' : 'dark'
-  applyTheme(next)
-  const btn = document.getElementById('theme-toggle')
-  if (btn) {
-    btn.innerHTML = themeIcon(next)
-    btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false')
-  }
-}
-
-function themeIcon(theme: 'dark' | 'light'): string {
+function themeIcon(theme: Theme): string {
   return theme === 'dark'
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+    ? `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2M20 12h2M12 20v2M2 12h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>
       </svg>`
-    : `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    : `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.9 13.1A9 9 0 0 1 10.9 3.1a9 9 0 1 0 10 10Z"/>
       </svg>`
 }
 
-// ── Helper ────────────────────────────────────────────────────────
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag)
-  if (cls) e.className = cls
-  return e
-}
-
-// ── App ───────────────────────────────────────────────────────────
 export class App {
-  private appElement: HTMLElement
+  private readonly appElement: HTMLElement
   private formControls: ReturnType<typeof createShortenForm> | null = null
   private resultCard: ReturnType<typeof createResultCard> | null = null
+  private submitting = false
 
   constructor() {
     this.appElement = document.getElementById('app') as HTMLElement
@@ -60,114 +50,154 @@ export class App {
   }
 
   init(): void {
-    this.appElement.innerHTML = ''
+    this.appElement.innerHTML = `
+      <div class="site">
+        <header class="site-header">
+          <div class="shell header-inner">
+            <a class="brand" href="/" aria-label="cutl home">
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="brand-name">cutl<span>.</span></span>
+            </a>
+            <nav class="header-nav" aria-label="Main navigation">
+              <a href="#shortener">Shorten</a>
+              <a href="#tools">Tools</a>
+            </nav>
+            <div class="header-actions">
+              <a class="header-github" href="https://github.com/ragilhadi/cutl" target="_blank" rel="noopener noreferrer">
+                GitHub <span aria-hidden="true">↗</span>
+              </a>
+              <button type="button" id="theme-toggle" class="icon-button theme-toggle"></button>
+            </div>
+          </div>
+        </header>
 
-    const page = el('div', 'min-h-dvh flex flex-col animate-fade-in')
+        <main class="shell main-layout">
+          <section class="hero" id="shortener" aria-labelledby="hero-title">
+            <div class="hero-intro">
+              <h1 id="hero-title">Long URLs.<br><span>Short links.</span></h1>
+              <p class="hero-description">Create a shareable URL with a custom code and automatic expiry.</p>
 
-    // ── Header ──────────────────────────────────────────────────
-    const header = el(
-      'header',
-      'sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm',
-    )
-    const headerInner = el('div', 'max-w-2xl mx-auto px-4 h-14 flex items-center justify-between')
-    const brand = el('div', 'flex items-center gap-2')
-    brand.innerHTML = `
-      <span class="text-xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400">cutl</span>
-      <span class="text-slate-400 dark:text-slate-600 text-sm font-medium hidden sm:inline">URL Shortener</span>
+              <div class="link-example" aria-label="Example of a shortened link">
+                <div class="example-label">Example</div>
+                <div class="example-original">https://example.com/articles/better-links</div>
+                <div class="example-connector" aria-hidden="true"><span>↓</span></div>
+                <div class="example-short"><span class="example-link-mark" aria-hidden="true">↗</span><span>cutl.my.id/<strong>my-link</strong></span></div>
+              </div>
+
+              <div class="hero-trust">
+                <span><span class="trust-check" aria-hidden="true">✓</span> Open source</span>
+                <span><span class="trust-check" aria-hidden="true">✓</span> No visitor tracking</span>
+              </div>
+            </div>
+
+            <div class="shortener-panel">
+              <div class="panel-heading">
+                <h2>Create a short link</h2>
+              </div>
+              <div id="error-banner" class="error-banner" role="alert" hidden></div>
+              <div id="form-container"></div>
+              <div id="result-container"></div>
+            </div>
+          </section>
+
+          <section id="tools" class="tools-section" aria-labelledby="tools-title">
+            <div class="section-heading">
+              <h2 id="tools-title">Cutl, wherever you work.</h2>
+              <a href="https://github.com/ragilhadi/cutl#readme" target="_blank" rel="noopener noreferrer">
+                Documentation <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <div class="tools-grid">
+              <div id="install-container" class="install-container"></div>
+              <article class="tool-card extension-card">
+                <div class="tool-icon browser-icon" aria-hidden="true"><span></span></div>
+                <h3>Chrome extension</h3>
+                <p>Shorten the page you're on, choose an expiration, and copy the result from your browser toolbar.</p>
+                <a class="secondary-button" href="https://github.com/ragilhadi/cutl/releases/latest" target="_blank" rel="noopener noreferrer">
+                  Get the extension <span aria-hidden="true">↗</span>
+                </a>
+                <p class="extension-note">Download and extract the extension ZIP. In Chrome, open <code>chrome://extensions</code>, enable Developer mode, and choose Load unpacked.</p>
+              </article>
+            </div>
+          </section>
+        </main>
+
+        <footer class="site-footer">
+          <div class="shell footer-inner">
+            <span>© ${new Date().getFullYear()} cutl</span>
+            <span>Self-hosted. Free and open source.</span>
+            <a href="https://github.com/ragilhadi/cutl#privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+          </div>
+        </footer>
+      </div>
     `
-    const themeBtn = el(
-      'button',
-      'p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer',
+
+    const themeButton = this.appElement.querySelector<HTMLButtonElement>('#theme-toggle')
+    if (themeButton) {
+      const updateThemeButton = () => {
+        const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+        themeButton.innerHTML = themeIcon(theme)
+        themeButton.setAttribute(
+          'aria-label',
+          `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`,
+        )
+        themeButton.setAttribute('aria-pressed', String(theme === 'dark'))
+      }
+      updateThemeButton()
+      themeButton.addEventListener('click', () => {
+        const theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
+        applyTheme(theme)
+        try {
+          localStorage.setItem(THEME_KEY, theme)
+        } catch {
+          // Continue using the selected theme for this page.
+        }
+        updateThemeButton()
+      })
+    }
+
+    this.formControls = createShortenForm(
+      this.appElement.querySelector<HTMLElement>('#form-container') as HTMLElement,
+      { onSubmit: this.handleSubmit.bind(this) },
     )
-    themeBtn.id = 'theme-toggle'
-    themeBtn.setAttribute('role', 'button')
-    themeBtn.setAttribute('tabindex', '0')
-    themeBtn.setAttribute('aria-label', 'Toggle theme')
-    themeBtn.setAttribute('aria-pressed', getTheme() === 'dark' ? 'true' : 'false')
-    themeBtn.innerHTML = themeIcon(getTheme())
-    themeBtn.addEventListener('click', toggleTheme)
-    headerInner.appendChild(brand)
-    headerInner.appendChild(themeBtn)
-    header.appendChild(headerInner)
-    page.appendChild(header)
-
-    // ── Main ────────────────────────────────────────────────────
-    const main = el('main', 'flex-1')
-    const mainInner = el('div', 'max-w-2xl mx-auto px-4 py-10 space-y-6')
-
-    const hero = el('div', 'text-center space-y-2 mb-8')
-    hero.innerHTML = `
-      <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
-        Shorten any URL instantly
-      </h1>
-      <p class="text-slate-500 dark:text-slate-400 text-base">
-        Free, open-source, self-hostable — custom codes and expiry included.
-      </p>
-    `
-    mainInner.appendChild(hero)
-
-    const card = el(
-      'div',
-      'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 sm:p-8 space-y-5 animate-slide-up',
+    this.resultCard = createResultCard(
+      this.appElement.querySelector<HTMLElement>('#result-container') as HTMLElement,
+      () => this.reset(),
     )
-
-    const errorBanner = el(
-      'div',
-      'hidden rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 text-sm font-medium',
+    createInstallGuide(
+      this.appElement.querySelector<HTMLElement>('#install-container') as HTMLElement,
     )
-    errorBanner.id = 'error-banner'
-
-    const formContainer = el('div', '')
-    formContainer.id = 'form-container'
-
-    const resultContainer = el('div', '')
-    resultContainer.id = 'result-container'
-
-    card.appendChild(errorBanner)
-    card.appendChild(formContainer)
-    card.appendChild(resultContainer)
-    mainInner.appendChild(card)
-
-    const installContainer = el('div', '')
-    installContainer.id = 'install-container'
-    mainInner.appendChild(installContainer)
-
-    main.appendChild(mainInner)
-    page.appendChild(main)
-
-    // ── Footer ──────────────────────────────────────────────────
-    const footer = el('footer', 'border-t border-slate-200 dark:border-slate-800 py-6')
-    footer.innerHTML = `
-      <p class="text-center text-xs text-slate-400 dark:text-slate-600">
-        © ${new Date().getFullYear()} cutl — self-hosted URL shortener ·
-        <a href="https://github.com/ragilhadi/cutl" target="_blank" rel="noopener"
-           class="hover:text-indigo-500 transition-colors">GitHub</a>
-      </p>
-    `
-    page.appendChild(footer)
-    this.appElement.appendChild(page)
-
-    // Init components
-    this.formControls = createShortenForm(formContainer, { onSubmit: this.handleSubmit.bind(this) })
-    this.resultCard = createResultCard(resultContainer, () => this.reset())
-    createInstallGuide(installContainer)
   }
 
   private async handleSubmit(req: ShortenRequest, token?: string): Promise<void> {
+    if (this.submitting) return
+    this.submitting = true
     this.hideError()
     this.resultCard?.hide()
     this.formControls?.setLoading(true)
+
     try {
       const response = await shortenUrl(req, token)
       this.resultCard?.show(response)
-      document
-        .getElementById('result-container')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      document.getElementById('result-container')?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+        block: 'nearest',
+      })
     } catch (err) {
-      const msg =
+      const message =
         err instanceof ApiError ? err.message : 'An unexpected error occurred. Please try again.'
-      this.showError(msg)
+      this.showError(
+        err instanceof ApiError && err.kind === 'rate_limit' && err.retryAfter
+          ? `${message}. Try again in ${err.retryAfter} seconds.`
+          : message,
+      )
+      if (err instanceof ApiError && err.kind === 'unauthorized') {
+        this.formControls?.revealToken()
+      }
     } finally {
+      this.submitting = false
       this.formControls?.setLoading(false)
     }
   }
@@ -176,13 +206,12 @@ export class App {
     const banner = document.getElementById('error-banner')
     if (!banner) return
     banner.textContent = message
-    banner.classList.remove('hidden')
-    banner.classList.add('animate-shake')
-    setTimeout(() => banner.classList.remove('animate-shake'), 400)
+    banner.hidden = false
   }
 
   private hideError(): void {
-    document.getElementById('error-banner')?.classList.add('hidden')
+    const banner = document.getElementById('error-banner')
+    if (banner) banner.hidden = true
   }
 
   public reset(): void {

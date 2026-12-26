@@ -47,7 +47,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       # CLI matrix: bun --compile standalone executables.
-      # Asset naming convention: cutl-<platform>.tar.gz
+      # Asset naming convention: cutl-<platform>.tar.xz
       # (linux/darwin x86_64 + aarch64, windows-x86_64) with SHA256 checksums.
       - name: Compile and package CLI binaries
         if: steps.skip.outputs.exists == 'false'
@@ -64,8 +64,8 @@ jobs:
             fi
             mkdir -p release/staging
             cp "apps/cli/dist/$bin" "release/staging/$name"
-            tar -czf "release/cutl-${platform}.tar.gz" -C release/staging "$name"
-            (cd release && sha256sum "cutl-${platform}.tar.gz" > "cutl-${platform}.tar.gz.sha256")
+            tar -I 'xz -6 -T1' -cf "release/cutl-${platform}.tar.xz" -C release/staging "$name"
+            (cd release && sha256sum "cutl-${platform}.tar.xz" > "cutl-${platform}.tar.xz.sha256")
           }
           build linux-x64 linux-x86_64
           build linux-arm64 linux-aarch64
@@ -137,15 +137,15 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: cutl ${{ steps.version.outputs.tag }}
           files: |
-            release/cutl-*.tar.gz
-            release/cutl-*.tar.gz.sha256
+            release/cutl-*.tar.xz
+            release/cutl-*.tar.xz.sha256
             cutl-chrome-extension-*.zip
             cutl-chrome-extension-*.zip.sha256
           body: |
             cutl ${{ steps.version.outputs.tag }}
 
             Artifacts:
-            - `cutl-<platform>.tar.gz` — self-contained CLI binaries (no Bun install needed)
+            - `cutl-<platform>.tar.xz` — self-contained CLI binaries (no Bun install needed)
             - `.sha256` sidecars — verify with `sha256sum -c`
             - `cutl-chrome-extension-<version>.zip` — Manifest V3 extension (manual load or store submission)
 

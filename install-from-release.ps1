@@ -23,15 +23,18 @@ $release = Invoke-RestMethod -Uri $releaseUrl
 $version = $release.tag_name
 Write-Host "Latest version: $version"
 
-# Find the Windows asset (tar.gz, same naming as the shell platform targets)
-$assetName = "cutl-$platform.tar.gz"
-$asset = $release.assets | Where-Object { $_.name -eq $assetName }
+# Prefer XZ archives and support older gzip releases.
+$asset = $release.assets | Where-Object { $_.name -eq "cutl-$platform.tar.xz" } | Select-Object -First 1
+if (-not $asset) {
+    $asset = $release.assets | Where-Object { $_.name -eq "cutl-$platform.tar.gz" } | Select-Object -First 1
+}
 
 if (-not $asset) {
-    Write-Host "Error: Could not find $assetName in release assets" -ForegroundColor Red
+    Write-Host "Error: Could not find a release archive for $platform" -ForegroundColor Red
     exit 1
 }
 
+$assetName = $asset.name
 $downloadUrl = $asset.browser_download_url
 Write-Host "Downloading from: $downloadUrl"
 
@@ -52,7 +55,7 @@ try {
     Write-Host "Checksum OK"
 
     Write-Host "Extracting..."
-    tar -xzf $archivePath -C $extractDir
+    tar -xf $archivePath -C $extractDir
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to extract the release archive"
     }

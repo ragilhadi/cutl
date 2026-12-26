@@ -1,4 +1,4 @@
-# Stage 1: Build the web assets and install dependencies
+# Stage 1: Build the server bundle and web assets
 FROM oven/bun:1.4.4-alpine AS builder
 
 WORKDIR /app
@@ -20,32 +20,28 @@ COPY apps/cli apps/cli
 COPY packages/shared packages/shared
 COPY version version
 RUN VITE_API_BASE_URL=same-origin bun run web:build
+RUN bun run --cwd apps/server bundle
 
-# Stage 2: Minimal runtime image
-FROM oven/bun:1.4.4-slim
+# Stage 2: Only the Bun runtime and bundled application
+FROM oven/bun:1.4.4-alpine
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV WEB_DIST=/app/web-dist
 
-# Runtime dependencies only: bun plus the built assets and server sources
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/server/node_modules ./apps/server/node_modules
+# Keep build tools and workspace dependencies out of the runtime image.
+COPY --from=builder /app/apps/server/dist/server.js ./server.js
 COPY --from=builder /app/apps/web/dist ./web-dist
-COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/apps/server/src ./apps/server/src
-COPY --from=builder /app/apps/server/package.json ./apps/server/package.json
-COPY --from=builder /app/package.json ./package.json
 COPY version version
 
 USER bun
 
 EXPOSE 3000
 
-# Health check uses Bun fetch (no wget in slim image)
+# Health check uses Bun fetch without additional tools.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD bun -e "fetch('http://127.0.0.1:' + (Bun.env.PORT || 3000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 # exec-form entrypoint so signals reach the process
-ENTRYPOINT ["bun", "run", "--cwd", "apps/server", "start"]
+ENTRYPOINT ["bun", "/app/server.js"]
