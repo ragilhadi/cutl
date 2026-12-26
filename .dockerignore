@@ -9,6 +9,12 @@ Dockerfile
 .dockerignore
 server/Dockerfile
 
+# Keep host dependencies out of Bun's workspace links
+**/node_modules
+**/dist
+release
+cutl-chrome-extension-*.zip*
+
 # Target directories
 target
 server/target
@@ -22,9 +28,8 @@ cli/target
 .claude
 
 # Environment
-.env
-.env.local
-server/.env
+**/.env
+**/.env.*
 
 # Documentation
 README.md

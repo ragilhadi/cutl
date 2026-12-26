@@ -11,13 +11,11 @@
   },
   "dependencies": {
     "@cutl/shared": "workspace:*",
-    "elysia": "1.4.19",
-    "@elysiajs/openapi": "1.4.17"
-  },
-  "devDependencies": {
-    "@opentelemetry/api-logs": "0.208.0",
-    "@opentelemetry/resources": "2.3.0",
-    "@opentelemetry/sdk-logs": "0.208.0",
-    "@opentelemetry/exporter-logs-otlp-proto": "0.208.0"
+    "elysia": "1.4.34",
+    "@elysiajs/openapi": "1.4.17",
+    "@opentelemetry/api-logs": "0.219.0",
+    "@opentelemetry/resources": "2.8.0",
+    "@opentelemetry/sdk-logs": "0.219.0",
+    "@opentelemetry/exporter-logs-otlp-proto": "0.219.0"
   }
 }

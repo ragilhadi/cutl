@@ -26,6 +26,9 @@ describe('validateUrl', () => {
   })
 
   test('rejects the localhost substring rule', () => {
+    expect(() => validateUrl('http://127.1')).toThrow()
+    expect(() => validateUrl('http://2130706433')).toThrow()
+    expect(() => validateUrl('http://[::1]')).toThrow()
     expect(() => validateUrl('http://localhost:3000/x')).toThrow(
       'Invalid URL: URL cannot point to localhost or 127.0.0.1',
     )
@@ -96,6 +99,7 @@ describe('validateServerUrl', () => {
   })
 
   test('allows loopback http for development', () => {
+    expect(validateServerUrl('http://[::1]:3000')).toBe('http://[::1]:3000')
     expect(validateServerUrl('http://localhost:3000')).toBe('http://localhost:3000')
     expect(validateServerUrl('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000')
   })

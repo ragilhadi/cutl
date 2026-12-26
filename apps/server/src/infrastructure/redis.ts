@@ -60,10 +60,12 @@ async function withDeadline<T>(
 export class RedisStore {
   private readonly client: RedisClient
   private readonly operationTimeoutMs: number
-  private connected = false
+  private readonly connectTimeoutMs: number
+  private hasConnected = false
 
   constructor(options: RedisStoreOptions) {
     this.operationTimeoutMs = options.operationTimeoutMs
+    this.connectTimeoutMs = options.connectTimeoutMs
     this.client = new RedisClient(options.url, {
       connectionTimeout: options.connectTimeoutMs,
       autoReconnect: true,
@@ -72,19 +74,18 @@ export class RedisStore {
       enableAutoPipelining: true,
     })
     this.client.onconnect = () => {
-      const reconnect = this.connected
-      this.connected = true
+      const reconnect = this.hasConnected
+      this.hasConnected = true
       options.onConnect?.(reconnect)
     }
     this.client.onclose = () => {
-      this.connected = false
       options.onDisconnect?.()
     }
   }
 
   /** Establishes the connection within a bounded deadline. */
   async connect(): Promise<void> {
-    await withDeadline('connect', this.client.connect(), this.operationTimeoutMs).catch((error) => {
+    await withDeadline('connect', this.client.connect(), this.connectTimeoutMs).catch((error) => {
       if (error instanceof RedisOperationError) throw error
       throw new RedisOperationError('connect', error instanceof Error ? error.message : 'failed')
     })

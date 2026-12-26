@@ -1,5 +1,12 @@
 import type { RedisStore } from '../../infrastructure/redis'
-import { deserializeLink, isExpired, type Link, linkKey, serializeLink } from './model'
+import {
+  deserializeLink,
+  isExpired,
+  type Link,
+  linkKey,
+  StoredDataError,
+  serializeLink,
+} from './model'
 
 export interface LinkRepository {
   /**
@@ -26,6 +33,7 @@ export class RedisLinkRepository implements LinkRepository {
     const data = await this.store.get(linkKey(code))
     if (data === null) return null
     const link = deserializeLink(data)
+    if (link.code !== code) throw new StoredDataError()
     if (isExpired(link, nowSeconds)) return null
     return link
   }

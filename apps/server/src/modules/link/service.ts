@@ -1,5 +1,6 @@
 import {
   BASE62_ALPHABET,
+  DEFAULT_TTL_SECONDS,
   isReservedCode,
   MAX_GENERATION_ATTEMPTS,
   resolveTtlSeconds,
@@ -15,6 +16,7 @@ export interface LinkServiceConfig {
   /** Validated HTTP(S) origin prefixes, e.g. "https://cutl.my.id". */
   baseUrl: string
   codeLength: number
+  defaultTtlSeconds?: number
 }
 
 export interface CreateLinkInput {
@@ -77,7 +79,10 @@ export class LinkService {
 
     let ttlSeconds: number
     try {
-      ttlSeconds = resolveTtlSeconds(input.ttl)
+      ttlSeconds =
+        input.ttl === undefined
+          ? (this.config.defaultTtlSeconds ?? DEFAULT_TTL_SECONDS)
+          : resolveTtlSeconds(input.ttl)
     } catch (error) {
       throw badRequest(`Invalid TTL: ${(error as Error).message}`)
     }
@@ -100,12 +105,9 @@ export class LinkService {
     }
 
     for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
-      const result = await this.tryCreate(
-        this.generateCode(this.config.codeLength),
-        url,
-        ttlSeconds,
-        false,
-      )
+      const code = this.generateCode(this.config.codeLength)
+      if (isReservedCode(code)) continue
+      const result = await this.tryCreate(code, url, ttlSeconds, false)
       if (result !== null) return result
     }
     throw unavailable('Failed to generate unique code after multiple attempts')
@@ -115,7 +117,13 @@ export class LinkService {
   async findByCode(code: string): Promise<{ url: string } | null> {
     if (code.length === 0 || code.length > 32) return null
     const link = await this.repository.get(code, this.now())
-    return link ? { url: link.original_url } : null
+    if (!link) return null
+    // Location headers require byte-safe URLs. Preserve exact ASCII destinations,
+    // including signed query strings, and encode internationalized URLs for HTTP.
+    const url = /[^\x21-\x7e]/.test(link.original_url)
+      ? new URL(link.original_url).href
+      : link.original_url
+    return { url }
   }
 
   /**

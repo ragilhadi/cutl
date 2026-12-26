@@ -7,6 +7,7 @@ import {
   StoredDataError,
   serializeLink,
 } from '../src/modules/link/model'
+import { randomCode } from '../src/modules/link/service'
 
 function makeLink(overrides: Partial<Link> = {}): Link {
   return {
@@ -62,6 +63,10 @@ describe('isExpired', () => {
   })
 })
 
-describe('randomCode unbiased generation', () => {
-  test.todo('covered in service tests')
+describe('randomCode generation', () => {
+  test('uses the requested length and Base62 alphabet', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(randomCode(8)).toMatch(/^[0-9A-Za-z]{8}$/)
+    }
+  })
 })

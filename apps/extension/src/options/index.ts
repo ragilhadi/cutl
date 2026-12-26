@@ -2,6 +2,7 @@ import { ValidationError, validateServerUrl } from '@cutl/shared'
 import { testConnection } from '../client'
 import {
   hasOriginPermission,
+  originToPattern,
   releaseOriginPermission,
   requestOriginPermission,
 } from '../permissions'
@@ -81,39 +82,43 @@ async function save(): Promise<void> {
   els.testBtn.disabled = true
   try {
     // Request fresh permission for a NEW host only (granted hosts skip the prompt).
-    let granted = await hasOriginPermission(server).catch(() => false)
+    const granted = await requestOriginPermission(server)
     if (!granted) {
-      granted = await requestOriginPermission(server)
-      if (!granted) {
-        showStatus('error', 'Permission denied — your previous configuration is unchanged.')
-        return
-      }
+      showStatus('error', 'Permission denied — your previous configuration is unchanged.')
+      return
     }
 
     const { local, session } = storageAdapters()
     const previous = { ...currentSettings }
+    const { token: existingToken } = await loadToken(local, session)
     await saveSettings(local, session, newSettings, previous)
     currentSettings = { ...newSettings }
 
     // Apply the token from the form: stored per the remember opt-in.
-    const { token: existingToken } = await loadToken(local, session)
     const typed = els.token.value
     if (typed.length > 0) {
       await storeToken(local, session, typed, remembers)
       els.token.value = ''
       showStatus('success', 'Settings saved. Host permission granted for this server.')
     } else {
-      await storeToken(local, session, existingToken, remembers)
+      await storeToken(
+        local,
+        session,
+        previous.server === server ? existingToken : undefined,
+        remembers,
+      )
       showStatus('success', 'Settings saved.')
     }
 
     // Release the old host permission when switching servers.
     if (
-      previous.server !== server &&
+      originToPattern(previous.server) !== originToPattern(server) &&
       (await hasOriginPermission(previous.server).catch(() => false))
     ) {
       await releaseOriginPermission(previous.server)
     }
+  } catch {
+    showStatus('error', 'Could not save settings. Check the server and try again.')
   } finally {
     els.saveBtn.disabled = false
     els.testBtn.disabled = false
@@ -132,8 +137,12 @@ async function test(): Promise<void> {
 }
 
 async function reset(): Promise<void> {
-  await chrome.storage.local.clear().catch(() => {})
-  await chrome.storage.session.clear().catch(() => {})
+  const previous = currentSettings.server
+  await chrome.storage.session.clear()
+  await chrome.storage.local.clear()
+  if (originToPattern(previous) !== originToPattern(DEFAULT_SERVER)) {
+    await releaseOriginPermission(previous)
+  }
   currentSettings = { server: DEFAULT_SERVER, defaultTtl: DEFAULT_TTL, rememberToken: false }
   els.server.value = DEFAULT_SERVER
   els.ttl.value = DEFAULT_TTL
@@ -149,7 +158,7 @@ els.testBtn.addEventListener('click', () => {
   void test()
 })
 els.resetBtn.addEventListener('click', () => {
-  void reset()
+  void reset().catch(() => showStatus('error', 'Could not reset settings. Try again.'))
 })
 
 document.addEventListener('DOMContentLoaded', () => {

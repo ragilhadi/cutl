@@ -7,7 +7,7 @@ import { healthModule } from './modules/health'
 import { type LinkRepository, RedisLinkRepository } from './modules/link/repository'
 import { LinkService } from './modules/link/service'
 import { corsPlugin } from './plugins/cors'
-import { errorHandler } from './plugins/error'
+import { ApiError, errorHandler } from './plugins/error'
 import { createCreationGuard } from './plugins/rate-limit'
 import { creationLoggingPlugin } from './plugins/request-logger'
 import { loadStaticAssets, serveStatic } from './plugins/static-assets'
@@ -59,7 +59,11 @@ export function createApp(deps: AppDependencies) {
   const repository = deps.repository ?? new RedisLinkRepository(store)
   const linkService = new LinkService(
     repository,
-    { baseUrl: config.baseUrl, codeLength: config.codeLength },
+    {
+      baseUrl: config.baseUrl,
+      codeLength: config.codeLength,
+      defaultTtlSeconds: config.defaultTtlSeconds,
+    },
     logger,
     deps.now,
   )
@@ -92,6 +96,32 @@ export function createApp(deps: AppDependencies) {
 
   return new Elysia({ name: 'cutl' })
     .onError(errorHandler(logger))
+    .onRequest(async ({ request }) => {
+      if (request.method !== 'POST') return
+      const path = new URL(request.url).pathname.replace(/\/$/, '')
+      if (path !== '/shorten' && path !== '/api/shorten') return
+      if (Number(request.headers.get('content-length')) > config.bodyLimitBytes) {
+        throw new ApiError(413, 'Request body too large')
+      }
+      if (request.headers.has('content-length') || !request.body) return
+      // Chunked requests have no Content-Length. Check a bounded copy before parsing.
+      const reader = request.clone().body?.getReader()
+      if (!reader) return
+      let bytes = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          bytes += value.byteLength
+          if (bytes > config.bodyLimitBytes) {
+            void reader.cancel().catch(() => {})
+            throw new ApiError(413, 'Request body too large')
+          }
+        }
+      } finally {
+        reader.releaseLock()
+      }
+    })
     .use(corsPlugin(config.corsOrigins))
     .use(healthModule(store, logger))
     .use(openapiPlugin)

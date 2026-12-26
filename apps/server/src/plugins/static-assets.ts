@@ -80,7 +80,7 @@ export async function serveStatic(assets: StaticAssets, path: string): Promise<R
       })
     }
   } else if (path.startsWith('/assets/')) {
-    const rel = path.slice('/assets/'.length)
+    const rel = path.slice(1)
     // Route traversal guard: matched paths must exist verbatim in the scan.
     if (assets.files.has(rel.replaceAll('\\', '/'))) {
       const file = Bun.file(join(assets.root, rel))

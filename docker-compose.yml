@@ -8,17 +8,16 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${CUTL_HOST_PORT:-3000}:3000"
     env_file:
       - .env
     environment:
       HOST: 0.0.0.0
       PORT: 3000
       # Base URL for generating short links (set to your public domain)
-      BASE_URL: https://cutl.my.id
+      BASE_URL: ${BASE_URL:-https://cutl.my.id}
       REDIS_URL: redis://redis:6379
       WEB_DIST: /app/web-dist
-      APP_VERSION: 2.0.0
       # Optional: enable auth (uncomment and set a secure token)
       # AUTH_TOKEN: your-secret-token-here
       # Optional: stable rate-limit identity secret (required when auth is on in production)

@@ -80,9 +80,16 @@ describe('loadConfig', () => {
   })
 
   test('CORS origins list validated', () => {
+    expect(loadConfig({ CORS_ORIGINS: '' }).corsOrigins).toEqual([])
     expect(
       loadConfig({ ...baseEnv, CORS_ORIGINS: 'https://a.example, https://b.example' }).corsOrigins,
     ).toEqual(['https://a.example', 'https://b.example'])
     expect(() => loadConfig({ ...baseEnv, CORS_ORIGINS: 'nonsense' })).toThrow()
+  })
+
+  test('rejects out-of-range ports and honors the default TTL', () => {
+    expect(() => loadConfig({ PORT: '65536' })).toThrow()
+    expect(() => loadConfig({ BIND_ADDRESS: 'localhost:0' })).toThrow()
+    expect(loadConfig({ DEFAULT_TTL: '1h' }).defaultTtlSeconds).toBe(3600)
   })
 })

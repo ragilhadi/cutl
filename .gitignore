@@ -18,7 +18,8 @@ Cargo.lock
 
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
 
 # Node/Bun
 node_modules/

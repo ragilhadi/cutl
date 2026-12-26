@@ -19,7 +19,8 @@ function showToast(message: string, variant: 'success' | 'error' = 'success'): v
          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
          <path d="M18 6 6 18M6 6l12 12"/></svg>`
 
-  toast.innerHTML = icon + message
+  toast.innerHTML = icon
+  toast.append(document.createTextNode(message))
   document.body.appendChild(toast)
   setTimeout(() => toast.remove(), 3000)
 }
@@ -70,7 +71,7 @@ export function createResultCard(container: HTMLElement, onReset?: () => void) {
         </div>
 
         <!-- Open link -->
-        <a href="${escapeAttr(data.short_url)}" target="_blank" rel="noopener"
+        <a href="${escapeAttr(data.short_url)}" target="_blank" rel="noopener noreferrer"
            class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1">
           Open link
           <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none"
@@ -99,7 +100,11 @@ export function createResultCard(container: HTMLElement, onReset?: () => void) {
     // Update expiry
     const expiryText = wrapper.querySelector('#expiry-text') as HTMLElement
     const update = () => {
-      expiryText.textContent = `Expires ${formatExpirationDate(data.expires_at)} · ${getTimeRemaining(data.expires_at)} remaining`
+      const remaining = getTimeRemaining(data.expires_at)
+      expiryText.textContent =
+        remaining === 'Expired'
+          ? 'Expired'
+          : `Expires ${formatExpirationDate(data.expires_at)} · ${remaining} remaining`
     }
     update()
     // Clear any existing interval before creating a new one

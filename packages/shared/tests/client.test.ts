@@ -50,7 +50,7 @@ describe('createShortLink', () => {
   test('sends bearer token only when configured', async () => {
     const impl: FetchLike = async (_url, init) => {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer secret')
-      return jsonResponse({ code: 'x', short_url: 'x', expires_at: 1 })
+      return jsonResponse({ code: 'x', short_url: 'https://cutl.my.id/x', expires_at: 1 })
     }
     await createShortLink(
       { ...baseConfig, token: 'secret', fetchImpl: impl },
@@ -119,6 +119,21 @@ describe('createShortLink', () => {
       { url: 'https://example.com' },
     ).catch((e) => e)
     expect((caught as ClientError).kind).toBe('malformed_response')
+  })
+
+  test('rejects unsafe short URL schemes', async () => {
+    const fetchImpl: FetchLike = async () =>
+      jsonResponse({ code: 'x', short_url: 'javascript:alert(1)', expires_at: 1 })
+    await expect(
+      createShortLink({ ...baseConfig, fetchImpl }, { url: 'https://example.com' }),
+    ).rejects.toMatchObject({ kind: 'malformed_response' })
+  })
+
+  test('times out while reading a stalled response body', async () => {
+    const fetchImpl: FetchLike = async () => new Response(new ReadableStream())
+    await expect(
+      createShortLink({ ...baseConfig, fetchImpl, timeoutMs: 20 }, { url: 'https://example.com' }),
+    ).rejects.toMatchObject({ kind: 'timeout' })
   })
 
   test('rejects non-origin server URLs', async () => {

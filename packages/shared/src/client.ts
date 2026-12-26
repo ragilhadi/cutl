@@ -31,20 +31,21 @@ function endpoint(config: HttpClientConfig, path: string): string {
   return url.toString()
 }
 
-async function requestWithTimeout(
+async function requestWithTimeout<T>(
   url: string,
   init: RequestInit,
   timeoutMs: number,
   fetchImpl: FetchLike,
-): Promise<Response> {
+  consume: (response: Response) => Promise<T>,
+): Promise<T> {
   const controller = new AbortController()
   let rejectOperation: ((error: ClientError) => void) | undefined
   const operationDeadline = new Promise<never>((_, reject) => {
     rejectOperation = reject
   })
   const timer = setTimeout(() => {
-    controller.abort()
     rejectOperation?.(new ClientError('timeout', 'Request timed out'))
+    controller.abort()
   }, timeoutMs)
   try {
     return await Promise.race([
@@ -53,7 +54,7 @@ async function requestWithTimeout(
         redirect: 'error' as const,
         credentials: 'omit' as const,
         signal: controller.signal,
-      }),
+      }).then(consume),
       operationDeadline,
     ])
   } catch (error) {
@@ -98,9 +99,17 @@ function validateShortenResponse(body: unknown): ShortenResponse {
     body !== null &&
     typeof (body as ShortenResponse).code === 'string' &&
     typeof (body as ShortenResponse).short_url === 'string' &&
-    Number.isSafeInteger((body as ShortenResponse).expires_at)
+    Number.isSafeInteger((body as ShortenResponse).expires_at) &&
+    (body as ShortenResponse).expires_at > 0 &&
+    (body as ShortenResponse).expires_at <= 8_640_000_000_000
   ) {
-    return body as ShortenResponse
+    const result = body as ShortenResponse
+    try {
+      const url = new URL(result.short_url)
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) {
+        return result
+      }
+    } catch {}
   }
   throw new ClientError('malformed_response', 'Malformed response from server')
 }
@@ -114,7 +123,7 @@ export async function createShortLink(
   request: ShortenRequest,
 ): Promise<ShortenResponse> {
   const fetchImpl = config.fetchImpl ?? fetch
-  const response = await requestWithTimeout(
+  return requestWithTimeout(
     endpoint(config, '/shorten'),
     {
       method: 'POST',
@@ -126,14 +135,14 @@ export async function createShortLink(
     },
     config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     fetchImpl,
+    async (response) => {
+      if (!response.ok) throw await toApiError(response)
+      const body: unknown = await response.json().catch(() => {
+        throw new ClientError('malformed_response', 'Malformed response from server')
+      })
+      return validateShortenResponse(body)
+    },
   )
-  if (!response.ok) {
-    throw await toApiError(response)
-  }
-  const body: unknown = await response.json().catch(() => {
-    throw new ClientError('malformed_response', 'Malformed response from server')
-  })
-  return validateShortenResponse(body)
 }
 
 /** GET /health: verifies the process serves requests. */
@@ -142,13 +151,16 @@ export async function checkHealth(
 ): Promise<boolean> {
   const fetchImpl = config.fetchImpl ?? fetch
   try {
-    const response = await requestWithTimeout(
+    return await requestWithTimeout(
       endpoint(config, '/health'),
       { method: 'GET' },
       config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       fetchImpl,
+      async (response) => {
+        void response.body?.cancel().catch(() => {})
+        return response.ok
+      },
     )
-    return response.ok
   } catch {
     return false
   }

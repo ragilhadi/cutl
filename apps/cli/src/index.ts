@@ -7,6 +7,7 @@ import {
   validateUrl,
 } from '@cutl/shared'
 import { Command } from 'commander'
+import releaseVersion from '../../../version/version' with { type: 'text' }
 import { resolveServerConfig } from './config'
 import { printError, printJson, printQuiet, printSuccess } from './output'
 
@@ -15,7 +16,7 @@ const program = new Command()
 program
   .name('cutl')
   .description('Shorten URLs using the cutl API')
-  .version('2.0.0')
+  .version(releaseVersion.trim().replace(/^v/, ''))
   .argument('[url]', 'destination URL to shorten')
   .option('-c, --code <code>', 'custom short code (1-32 chars: letters, digits, - or _)')
   .option('-t, --ttl <ttl>', 'time to live, e.g. 5m, 1h, 7d (min 5m, max 30d)')

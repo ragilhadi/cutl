@@ -113,13 +113,12 @@ async function shortenClicked(
     }
   }
 
-  if (!(await hasOriginPermission(settings.server))) {
-    await showMissingHostPermission(settings.server)
-    return
-  }
-
   els.shortenBtn.disabled = true
   try {
+    if (!(await hasOriginPermission(settings.server))) {
+      await showMissingHostPermission(settings.server)
+      return
+    }
     const result = await shorten(settings.server, request, token)
     els.shortUrl.value = result.short_url
     els.expires.textContent = `Expires: ${formatDate(result.expires_at)}`

@@ -50,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Unit + integration tests
-        run: bun run test:integration
+        run: bun run test
 
   build:
     name: Build all workspaces

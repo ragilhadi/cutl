@@ -5,6 +5,7 @@ import {
   type TelemetryLogger,
 } from '../src/infrastructure/telemetry'
 import type { LinkRepository } from '../src/modules/link/repository'
+import { LinkService } from '../src/modules/link/service'
 import { createShortLinkRequest, makeService } from './helpers'
 
 describe('LinkService.create with fake repository', () => {
@@ -57,6 +58,21 @@ describe('LinkService.create with fake repository', () => {
     const caught = await promise.catch((e) => e)
     expect(caught.status).toBe(400)
     expect(repo.created).toBe(0)
+  })
+
+  test('uses the configured default TTL and skips generated reserved codes', async () => {
+    const codes = ['HEALTH', 'usable']
+    const service = new LinkService(
+      makeRepoWith(),
+      { baseUrl: 'https://cutl.my.id', codeLength: 6, defaultTtlSeconds: 3600 },
+      logger,
+      () => 1000,
+      () => codes.shift() ?? 'second',
+    )
+    const result = await service.create({ url: 'https://example.com' })
+    expect(result.code).toBe('usable')
+    expect(result.expires_at).toBe(4600)
+    expect(repo.created).toBe(1)
   })
 
   test('rejects loopback destination', async () => {

@@ -38,7 +38,7 @@ beforeAll(async () => {
     operationTimeoutMs: 500,
   })
   await store.connect()
-  store.raw('FLUSHDB', [])
+  await store.raw('FLUSHDB', [])
   state = { store, logger: createFakeTelemetry() }
 })
 
@@ -141,6 +141,22 @@ describe('integration: links (ephemeral Redis)', () => {
     expect(response.headers.get('location')).toBe('https://example.com/head')
     expect(response.headers.get('cache-control')).toBe('no-store')
     await response.body?.cancel()
+  })
+
+  test('internationalized destinations redirect through legal Location headers', async () => {
+    const app = createApp({
+      store: withState().store,
+      config: makeTestConfig(),
+      logger: createFakeTelemetry(),
+    })
+    const destination = 'https://例え.jp/こんにちは'
+    const created = await post(app, '/shorten', { url: destination, code: 'unicode-url' })
+    expect(created.status).toBe(200)
+    for (const method of ['GET', 'HEAD']) {
+      const redirected = await app.handle(new Request('https://test.local/unicode-url', { method }))
+      expect(redirected.status).toBe(302)
+      expect(redirected.headers.get('location')).toBe(new URL(destination).href)
+    }
   })
 
   test('50 concurrent custom-code creations produce exactly one success', async () => {
@@ -309,20 +325,21 @@ describe('integration: links (ephemeral Redis)', () => {
       }),
       logger: createFakeTelemetry(),
     })
-    // via app.handle there is no peer IP, so XFF selects the untrusted bucket;
-    // two different forged identities are distinct buckets, a repeat is limited.
-    await post(
+    // app.handle has no peer IP; spoofed headers must share a single bucket.
+    const first = await post(
       trusted,
       '/api/shorten',
       { url: 'https://example.com/f1', code: 'forged-1' },
       { 'x-forwarded-for': '8.8.8.8', 'user-agent': 'forged' },
     )
-    await post(
+    expect(first.status).toBe(200)
+    const second = await post(
       trusted,
       '/api/shorten',
       { url: 'https://example.com/f2', code: 'forged-2' },
       { 'x-forwarded-for': '8.9.8.9', 'user-agent': 'forged' },
     )
+    expect(second.status).toBe(429)
     const blocked = await post(
       trusted,
       '/api/shorten',
@@ -358,6 +375,8 @@ describe('integration: links (ephemeral Redis)', () => {
       { 'content-length': '250' },
     )
     expect(response.status).toBe(413)
+    const chunked = await post(app, '/shorten', { url: `https://example.com/${'a'.repeat(200)}` })
+    expect(chunked.status).toBe(413)
   })
 })
 

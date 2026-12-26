@@ -1,3 +1,5 @@
+import { validateCode } from '@cutl/shared'
+
 /** Link entity stored at `cutl:link:<code>` as JSON with absolute expiry. */
 export interface Link {
   code: string
@@ -53,6 +55,15 @@ export function deserializeLink(data: string): Link {
     (createdAt as number) < 0 ||
     (expiresAt as number) <= (createdAt as number)
   ) {
+    throw new StoredDataError()
+  }
+  try {
+    validateCode(code)
+    const url = new URL(originalUrl)
+    if (!['http:', 'https:'].includes(url.protocol) || /[\r\n]/.test(originalUrl)) {
+      throw new StoredDataError()
+    }
+  } catch {
     throw new StoredDataError()
   }
   return {

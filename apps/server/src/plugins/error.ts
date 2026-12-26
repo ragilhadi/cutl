@@ -62,6 +62,7 @@ export function errorHandler(logger: TelemetryLogger) {
     set: { status?: number | string; headers: Record<string, unknown> }
   }) {
     const { error, set, code } = ctx
+    set.headers['cache-control'] = 'no-store'
     if (error instanceof RateLimitError) {
       logger.warn('rate_limit.exceeded', 'Rate limit exceeded', {})
       set.headers['retry-after'] = String(error.retryAfterSeconds)

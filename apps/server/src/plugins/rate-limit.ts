@@ -1,4 +1,5 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { BlockList, isIP } from 'node:net'
 import type { RedisStore } from '../infrastructure/redis'
 import type { TelemetryLogger } from '../infrastructure/telemetry'
 import { ApiError, RateLimitError, unauthorized } from './error'
@@ -22,36 +23,27 @@ interface RequestLike {
   headers: Record<string, string | undefined>
 }
 
-/** IPv4 CIDR match; IPv6 entries are compared as exact literals. */
+/** Matches IPv4 and IPv6 addresses against CIDRs or exact IP literals. */
 export function addressInCidrs(ip: string, cidrs: string[]): boolean {
-  const value = ip.toLowerCase()
+  const version = isIP(ip)
+  if (!version) return false
+  const blockList = new BlockList()
   for (const cidr of cidrs) {
-    if (cidr.includes(':')) {
-      if (value === cidr.toLowerCase()) return true
+    const [network, prefixRaw, extra] = cidr.split('/')
+    if (!network || extra !== undefined) continue
+    const networkVersion = isIP(network)
+    if (!networkVersion) continue
+    const family = networkVersion === 4 ? 'ipv4' : 'ipv6'
+    if (prefixRaw === undefined) {
+      blockList.addAddress(network, family)
       continue
     }
-    const [networkRaw, prefixRaw] = cidr.split('/')
-    if (!networkRaw || !prefixRaw) continue
+    if (!/^\d+$/.test(prefixRaw)) continue
     const prefix = Number(prefixRaw)
-    const networkParts = networkRaw.split('.').map(Number)
-    const ipParts = value.split('.').map(Number)
-    if (networkParts.length !== 4 || ipParts.length !== 4) continue
-    if (networkParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) continue
-    if (ipParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) continue
-    if (Number.isNaN(prefix) || prefix < 0 || prefix > 32) continue
-    let match = true
-    for (let i = 0; i < 4; i++) {
-      const bits = prefix - i * 8
-      if (bits <= 0) return true
-      const mask = bits >= 8 ? 0xff : (0xff << (8 - bits)) & 0xff
-      if (((networkParts[i] as number) & mask) !== ((ipParts[i] as number) & mask)) {
-        match = false
-        break
-      }
-    }
-    if (match) return true
+    if (prefix > (networkVersion === 4 ? 32 : 128)) continue
+    blockList.addSubnet(network, prefix, family)
   }
-  return false
+  return blockList.check(ip, version === 4 ? 'ipv4' : 'ipv6')
 }
 
 /** Identity label HMACed into the rate-limit key; raw identities never stored. */
@@ -71,11 +63,7 @@ export function tokensMatch(configured: string, presented: string): boolean {
   const expected = new TextEncoder().encode(configured)
   const actual = new TextEncoder().encode(presented)
   if (expected.length !== actual.length) return false
-  let result = 0
-  for (let i = 0; i < expected.length; i++) {
-    result |= (expected[i] as number) ^ (actual[i] as number)
-  }
-  return result === 0
+  return timingSafeEqual(expected, actual)
 }
 
 interface ClientInfo {
@@ -102,29 +90,32 @@ function resolveClientIp(
   }
   const trusted = peer !== null && addressInCidrs(peer, trustedProxyCidrs)
   if (trusted) {
-    // Fallback order: X-Forwarded-For (first entry) -> X-Real-IP -> Forwarded.
+    // Walk X-Forwarded-For from the nearest proxy toward the client.
+    // Ignore entries preceding the first untrusted hop.
     const xff = headers['x-forwarded-for']
     if (xff) {
-      const first = xff.split(',')[0]?.trim().toLowerCase()
-      if (first) return { ip: first, peer, trusted }
+      const hops = xff.split(',').map((hop) => hop.trim().toLowerCase())
+      if (hops.every((hop) => isIP(hop) !== 0)) {
+        const client = hops.findLast((hop) => !addressInCidrs(hop, trustedProxyCidrs)) ?? hops[0]
+        if (client) return { ip: client, peer, trusted }
+      }
     }
     const realIp = headers['x-real-ip']
-    if (realIp) return { ip: realIp.trim().toLowerCase(), peer, trusted }
+    if (realIp && isIP(realIp.trim())) return { ip: realIp.trim().toLowerCase(), peer, trusted }
     const forwarded = headers.forwarded
     if (forwarded) {
       const match = /for\s*=\s*"?([^;, "]+)"?/i.exec(forwarded)
       const ip = match?.[1]?.toLowerCase().replace(/^\[|\](:\d+)?$/g, '')
-      if (ip) return { ip, peer, trusted }
+      if (ip && isIP(ip)) return { ip, peer, trusted }
     }
   }
   return { ip: peer ?? '', peer, trusted }
 }
 
-function identityFor(info: ClientInfo, headers: Record<string, string | undefined>): string {
+function identityFor(info: ClientInfo): string {
   if (info.ip !== '') return `ip:${info.ip}`
-  // Unresolvable peer (rare): fall back to a bounded client-provided bucket.
-  const fwd = headers['x-forwarded-for'] ?? headers['user-agent'] ?? 'unknown'
-  return `untrusted:${fwd.slice(0, 64)}`
+  // Missing peer information must not let clients choose their own bucket.
+  return 'untrusted:unknown'
 }
 
 /**
@@ -163,7 +154,7 @@ export function createCreationGuard(
 
     if (config.enabled) {
       const info = resolveClientIp(ctx.server, ctx.request, headerMap, config.trustedProxyCidrs)
-      await check('ip', identityFor(info, headerMap), config.max)
+      await check('ip', identityFor(info), config.max)
     }
 
     if (config.mode === 'auth') {

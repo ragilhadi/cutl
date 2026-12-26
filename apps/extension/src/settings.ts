@@ -39,7 +39,7 @@ export function storageAdapters(): { session: StorageLike; local: StorageLike } 
 }
 
 export async function loadSettings(local: StorageLike): Promise<ExtensionSettings> {
-  const stored = await local.get(['server', 'defaultTtl'])
+  const stored = await local.get(['server', 'defaultTtl', 'rememberToken'])
   return {
     server:
       typeof stored.server === 'string' && stored.server
@@ -59,16 +59,17 @@ export async function saveSettings(
   settings: ExtensionSettings,
   previous?: ExtensionSettings,
 ): Promise<void> {
+  // Changing the server origin invalidates any stored token: never forward
+  // credentials to a host the user did not originally authorize.
+  const oldServer = previous?.server ?? (await loadSettings(local)).server
+  if (oldServer !== settings.server) {
+    await clearToken(local, sessionStorage)
+  }
   await local.set({
     server: settings.server,
     defaultTtl: settings.defaultTtl,
     rememberToken: settings.rememberToken,
   })
-  // Changing the server origin invalidates any stored token: never forward
-  // credentials to a host the user did not originally authorize.
-  if (previous && previous.server !== settings.server) {
-    await clearToken(local, sessionStorage)
-  }
 }
 
 export async function loadToken(local: StorageLike, session: StorageLike): Promise<TokenState> {
@@ -100,7 +101,7 @@ export async function storeToken(
 }
 
 export async function clearToken(local: StorageLike, session: StorageLike): Promise<void> {
-  await session.remove(['token']).catch(() => {})
-  await local.remove(['token']).catch(() => {})
+  await session.remove(['token'])
+  await local.remove(['token'])
   await local.set({ rememberToken: false })
 }

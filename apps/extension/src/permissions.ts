@@ -11,7 +11,7 @@ export function originToPattern(origin: string): string {
   if (parsed.protocol !== 'https:' && !isLoopbackOrigin(origin)) {
     throw new Error('Only HTTPS hosts (or loopback HTTP) can be authorized')
   }
-  return `${parsed.protocol}//${parsed.host}/*`
+  return `${parsed.protocol}//${parsed.hostname}/*`
 }
 
 export function isLoopbackOrigin(origin: string): boolean {

@@ -14,11 +14,24 @@ collected.
 
 ```bash
 cp .env.example .env          # edit BASE_URL + secrets
+# Generate a stable RATE_LIMIT_HMAC_SECRET (e.g. openssl rand -hex 32)
 docker compose up -d
 # API + web UI on http://localhost:3000 ; Redis on the internal network
 ```
 
-See [DOCKER.md](./DOCKER.md) for images, health checks and backups.
+Set `CUTL_HOST_PORT` in `.env` if port 3000 is occupied. The API binds to
+localhost by default. Configure your reverse proxy to route your public origin
+to that port, and configure `TRUSTED_PROXY_CIDRS` for your proxy network.
+The bundled UI uses the same API origin. Redis stays on the internal network.
+
+For a standalone web UI, build from the repository root:
+
+```bash
+docker build -f apps/web/Dockerfile --build-arg VITE_API_BASE_URL=https://cutl.my.id -t cutl-web .
+docker run --rm -p 127.0.0.1:3234:3234 cutl-web
+```
+
+Allow the separate web UI origin in `CORS_ORIGINS`.
 
 ## Quick start (native)
 
@@ -26,8 +39,9 @@ Requires [Bun](https://bun.sh) 1.4+ and Redis:
 
 ```bash
 bun install --frozen-lockfile
-REDIS_URL=redis://localhost:6379 BASE_URL=http://localhost:3000 bun run --cwd apps/server start
-# Web UI is served when WEB_DIST points to apps/web/dist (built with bun run web:build)
+VITE_API_BASE_URL=same-origin bun run web:build
+REDIS_URL=redis://localhost:6379 BASE_URL=http://localhost:3000 \
+  NODE_ENV=development WEB_DIST="$PWD/apps/web/dist" bun run --cwd apps/server start
 ```
 
 ## HTTP API
@@ -83,7 +97,7 @@ cutl https://example.com --json     # exact API object
 cutl https://example.com --quiet    # short URL only
 ```
 
-Install (Linux/macOS/Windows x64 + arm64 standalone binaries, no Bun needed):
+Install (Linux/macOS x64 and arm64, Windows x64; no Bun needed):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ragilhadi/cutl/master/install-from-release.sh | bash
@@ -103,22 +117,22 @@ Precedence: `--server` flag > environment > default.
 MV3 extension to shorten the active tab or any URL without opening the site.
 Active-tab URL is read only when you open the popup; nothing is sent until
 you explicitly press "Shorten URL". No tracking, no history, no background
-processing. See [docs/extension-privacy.md](./docs/extension-privacy.md) and
-build/package with `bun run extension:build` / `bun run extension:package`;
+processing. Build/package with `bun run extension:build` / `bun run extension:package`;
 load unpacked from `apps/extension/dist` via `chrome://extensions`.
 
 ## Configuration
 
 | Var | Default | Notes |
 |---|---|---|
+| `CUTL_HOST_PORT` | `3000` | Local host port for Docker Compose |
 | `HOST` / `PORT` | `0.0.0.0` / `3000` | `BIND_ADDRESS=host:port` shorthand also accepted (fails on conflict) |
 | `BASE_URL` | `https://cutl.my.id` | Public origin for short links |
-| `NODE_ENV` | `production` | Log environment label |
+| `NODE_ENV` | `development` (native), `production` (Docker) | Log environment label |
 | `APP_VERSION` | from `version/version` | Log/OpenAPI version |
-| `REDIS_URL` | `redis://redis:6379` | `redis://localhost:6379` for native dev |
+| `REDIS_URL` | `redis://localhost:6379` | Compose uses `redis://redis:6379` |
 | `REDIS_CONNECT_TIMEOUT_MS` | `5000` | Initial connect deadline |
 | `REDIS_OPERATION_TIMEOUT_MS` | `1000` | Per-command deadline |
-| `AUTH_TOKEN` | _(empty)_ | Empty = public creation |
+| `AUTH_TOKEN` | _(empty)_ | Protects only `POST /shorten` |
 | `DEFAULT_TTL` | `7d` | 5m..30d bounds are fixed |
 | `CODE_LENGTH` | `8` | Generated code length |
 | `RATE_LIMIT_ENABLED` | `true` | Redis fixed window |
@@ -149,7 +163,6 @@ apps/cli        CLI client (bun build --compile)
 apps/web        Vanilla TS + Vite + Tailwind web UI
 apps/extension  Chrome MV3 popup/options extension
 packages/shared Browser-safe contracts, validation, TTL, HTTP client
-docs            operations, extension privacy
 deploy          optional observability config example
 ```
 
@@ -169,6 +182,10 @@ bun run web:build       # build web UI bundle
 bun run extension:package  # build + zip + sha256
 ```
 
+For a separate Vite dev server, set `VITE_API_BASE_URL=http://localhost:3000`
+and include `http://localhost:3234` in the API's `CORS_ORIGINS`. Extension
+packaging requires `zip` or Python 3.
+
 Integration tests need an ephemeral Redis (`REDIS_TEST_URL`, default
 `redis://127.0.0.1:16379`) and are skipped when it is unreachable.
 
@@ -176,8 +193,39 @@ Integration tests need an ephemeral Redis (`REDIS_TEST_URL`, default
 
 No visitor tracking: no IP/referrer/user-agent/geolocation collection, no
 visit counters, no tracking anywhere. Public creation is allowed by default —
-protect with `AUTH_TOKEN` for private deployments and document an abuse
+set `AUTH_TOKEN` to protect `/shorten`. For private deployments, block
+public access to `/api/shorten` at the reverse proxy as well and document an abuse
 contact. Codes can always be revoked by the operator with Redis access.
+
+## Operations
+
+- Check `/health` for liveness and `/ready` for Redis readiness. Redis outages
+  cause link operations to return 503. Inspect `docker compose logs redis` if
+  readiness fails.
+- Redis uses AOF persistence with `appendfsync everysec` and a named volume.
+  A crash can lose recent writes. The memory policy is `noeviction` with a
+  256 MB limit. Increase memory or prune expired/obsolete data if writes fail.
+- Back up via `docker compose exec redis redis-cli BGSAVE`, wait for completion,
+  then copy `cutl-redis:/data/dump.rdb` to a safe location. Test restoration
+  against a disposable Redis instance. `docker compose down -v` deletes the data.
+- Configure the reverse proxy to avoid caching redirects and logging visitor
+  paths/IPs. If using OTLP, choose a single remote logging pipeline.
+- Revoking a link requires secured Redis access (`DEL cutl:link:<code>`).
+- Release by updating `version/version` on master. CI builds CLI archives and
+  checksums, packages the extension, and publishes the server image when
+  Docker Hub credentials are configured. Store submission is manual.
+
+## Extension privacy
+
+The extension reads the active tab URL only on invocation and sends the
+URL, optional custom code and TTL, and configured bearer token only to your
+selected server when you shorten a link. Connection testing sends a health
+request after explicit user action. Requests omit cookies and reject redirects.
+Settings stay in local browser storage. Tokens default to session storage and
+can be explicitly remembered in local storage, which is unencrypted.
+The extension stores no browsing history, results, or analytics. Chrome's
+`activeTab`, `storage`, and selected API host permissions enable these features.
+The server retains link metadata until expiry or operator revocation.
 
 ## License
 

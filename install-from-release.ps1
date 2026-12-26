@@ -35,42 +35,31 @@ if (-not $asset) {
 $downloadUrl = $asset.browser_download_url
 Write-Host "Downloading from: $downloadUrl"
 
-# Download the archive and its SHA256 checksum
-$archivePath = "$env:TEMP\cutl-$platform.tar.gz"
-Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
-
-$sha256 = $null
+# Download and verify in a unique temporary directory.
+$extractDir = Join-Path $env:TEMP ("cutl-" + [Guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $extractDir | Out-Null
 try {
+    $archivePath = Join-Path $extractDir $assetName
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
     $checksum = Invoke-RestMethod -Uri "$downloadUrl.sha256"
-    if ($checksum) {
-        $sha256 = ($checksum -split '\s+')[0]
-    }
-} catch {
-    Write-Host "Checksum asset not available; skipping verification" -ForegroundColor Yellow
-}
+    $sha256 = ($checksum.ToString().Trim() -split '\s+')[0]
 
-if ($sha256) {
     Write-Host "Verifying checksum..."
     $actual = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLower()
     if ($actual -ne $sha256.ToLower()) {
-        Write-Host "Error: Checksum verification failed" -ForegroundColor Red
-        exit 1
+        throw "Checksum verification failed"
     }
     Write-Host "Checksum OK"
+
+    Write-Host "Extracting..."
+    tar -xzf $archivePath -C $extractDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to extract the release archive"
+    }
+    Move-Item -Path "$extractDir\cutl.exe" -Destination "$installDir\cutl.exe" -Force
+} finally {
+    Remove-Item -Path $extractDir -Recurse -Force
 }
-
-# Extract (tar is available on Windows 10+)
-Write-Host "Extracting..."
-$extractDir = "$env:TEMP\cutl-extract"
-New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
-tar -xzf $archivePath -C $extractDir
-
-# Move binary to install directory
-Move-Item -Path "$extractDir\cutl.exe" -Destination "$installDir\cutl.exe" -Force
-
-# Clean up
-Remove-Item -Path $archivePath -Force
-Remove-Item -Path $extractDir -Recurse -Force
 
 Write-Host "`n✓ Installed to $installDir\cutl.exe" -ForegroundColor Green
 

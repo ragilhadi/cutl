@@ -21,8 +21,14 @@ const artifact = `cutl-chrome-extension-${version}.zip`
 const artifactPath = join(repoRoot, artifact)
 
 rmSync(artifactPath, { force: true })
-// Manifest stays at the archive root for manual "Load unpacked from zip".
-await $`cd ${dist} && zip -q -r -X ${artifactPath} .`
+// Manifest stays at the archive root, ready for extraction or store submission.
+if (Bun.which('zip')) {
+  await $`cd ${dist} && zip -q -r -X ${artifactPath} .`
+} else if (Bun.which('python3')) {
+  await $`cd ${dist} && python3 -m zipfile -c ${artifactPath} manifest.json popup options icons`
+} else {
+  throw new Error('Packaging requires zip or Python 3')
+}
 
 const archive = await Bun.file(artifactPath).bytes()
 const hash = new Bun.CryptoHasher('sha256')

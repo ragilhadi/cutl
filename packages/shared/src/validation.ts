@@ -46,6 +46,9 @@ export function validateUrl(raw: string): string {
   if (parsed.username !== '' || parsed.password !== '') {
     throw new ValidationError('Invalid URL: URL must not contain credentials')
   }
+  if (isLoopbackServerHost(parsed.hostname) || parsed.hostname.startsWith('127.')) {
+    throw new ValidationError('Invalid URL: URL cannot point to localhost or 127.0.0.1')
+  }
   return raw
 }
 
@@ -81,7 +84,12 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
 /** True for loopback literal or *.localhost hostnames (development-only policy). */
 export function isLoopbackServerHost(host: string): boolean {
-  const bare = host.toLowerCase().replace(/:\d+$/, '')
+  const lower = host.toLowerCase()
+  const bare = lower.startsWith('[')
+    ? lower.slice(0, lower.indexOf(']') + 1)
+    : lower.includes(':') && lower.indexOf(':') !== lower.lastIndexOf(':')
+      ? lower
+      : lower.replace(/:\d+$/, '')
   return LOOPBACK_HOSTS.has(bare) || bare.endsWith('.localhost')
 }
 
@@ -110,7 +118,7 @@ export function validateServerUrl(raw: string): string {
   if (parsed.search !== '' || parsed.hash !== '') {
     throw new ValidationError('Server URL must not contain query or fragment')
   }
-  if (parsed.protocol === 'http:' && !isLoopbackServerHost(parsed.host)) {
+  if (parsed.protocol === 'http:' && !isLoopbackServerHost(parsed.hostname)) {
     throw new ValidationError(
       'HTTP is only allowed for loopback development servers (localhost, 127.0.0.1, ::1)',
     )

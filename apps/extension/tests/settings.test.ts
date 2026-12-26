@@ -58,6 +58,7 @@ describe('extension settings', () => {
     const local = memoryStorage()
     await storeToken(local, session, 'secret', true)
     expect(await loadToken(local, session)).toEqual({ token: 'secret', remembered: true })
+    expect((await loadSettings(local)).rememberToken).toBe(true)
     await session.clear()
     expect(await loadToken(local, session)).toEqual({ token: 'secret', remembered: true })
   })

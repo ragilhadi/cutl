@@ -193,16 +193,7 @@ export class App {
 }
 
 export function initApp(): App {
-  if (document.readyState === 'loading') {
-    let app: App
-    document.addEventListener('DOMContentLoaded', () => {
-      app = new App()
-      app.init()
-    })
-    return new App() // Return placeholder instance
-  } else {
-    const app = new App()
-    app.init()
-    return app
-  }
+  const app = new App()
+  app.init()
+  return app
 }

@@ -19,6 +19,7 @@ export interface AppConfig {
   redisOperationTimeoutMs: number
   authToken?: string
   codeLength: number
+  defaultTtlSeconds: number
   rateLimitEnabled: boolean
   rateLimitMax: number
   rateLimitAuthMax: number
@@ -100,11 +101,15 @@ function resolveBind(env: Record<string, string | undefined>): { host: string; p
   const host = env.HOST || '0.0.0.0'
   const port = readInt(env.PORT, 3000, 'PORT')
   const bindAddress = env.BIND_ADDRESS
-  if (!bindAddress) return { host, port }
+  if (!bindAddress) {
+    if (port > 65535) throw new Error('PORT must be between 1 and 65535')
+    return { host, port }
+  }
   const match = /^(.+):(\d+)$/.exec(bindAddress)
   if (!match) throw new Error(`Invalid BIND_ADDRESS: ${bindAddress}`)
   const [, bindHost, bindPortRaw] = match
   const bindPort = Number(bindPortRaw)
+  if (bindPort < 1 || bindPort > 65535) throw new Error('PORT must be between 1 and 65535')
   const conflicting =
     (env.HOST && env.HOST !== bindHost) || (env.PORT && Number.parseInt(env.PORT, 10) !== bindPort)
   if (conflicting) {
@@ -153,7 +158,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rateLimitHmacSecret = randomBytes(32).toString('hex')
   }
 
-  const corsOrigins = readList(env.CORS_ORIGINS || 'https://web.cutl.my.id').map((origin) =>
+  const corsOrigins = readList(env.CORS_ORIGINS ?? 'https://web.cutl.my.id').map((origin) =>
     validateOrigin('CORS_ORIGINS entry', origin),
   )
 
@@ -190,6 +195,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ),
     authToken: env.AUTH_TOKEN && env.AUTH_TOKEN.length > 0 ? env.AUTH_TOKEN : undefined,
     codeLength,
+    defaultTtlSeconds,
     rateLimitEnabled,
     rateLimitMax: readInt(env.RATE_LIMIT_MAX, 30, 'RATE_LIMIT_MAX'),
     rateLimitAuthMax: readInt(env.RATE_LIMIT_AUTH_MAX, 120, 'RATE_LIMIT_AUTH_MAX'),

@@ -42,6 +42,7 @@ async function main(): Promise<void> {
   const server = app.listen({
     hostname: config.host,
     port: config.port,
+    maxRequestBodySize: config.bodyLimitBytes,
   })
 
   logger.info('server.started', 'cutl server started', {
@@ -58,17 +59,16 @@ async function main(): Promise<void> {
       environment: config.nodeEnv,
     })
     // Stop accepting new requests, drain in-flight within the deadline.
-    server.stop(true)
     const deadline = setTimeout(() => {
       logger.error('server.stopping', 'Graceful shutdown deadline exceeded, forcing exit', {})
       process.exit(1)
     }, 10_000)
     void (async () => {
       try {
-        clearTimeout(deadline)
+        await server.stop()
         await logger.shutdown()
         store.close()
-        logger.info('server.stopping', 'Shutdown complete', {})
+        clearTimeout(deadline)
         process.exit(0)
       } catch (error) {
         logger.error('server.stopping', 'Shutdown error', {

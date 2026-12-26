@@ -14,6 +14,7 @@ describe('addressInCidrs', () => {
     expect(addressInCidrs('::1', ['::1'])).toBe(true)
     expect(addressInCidrs('::2', ['::1'])).toBe(false)
     expect(addressInCidrs('::1', ['fd00::1/48'])).toBe(false)
+    expect(addressInCidrs('fd00::1234', ['fd00::/48'])).toBe(true)
   })
 
   test('empty list matches nothing', () => {
