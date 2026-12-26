@@ -213,7 +213,8 @@ contact. Codes can always be revoked by the operator with Redis access.
 - Revoking a link requires secured Redis access (`DEL cutl:link:<code>`).
 - Release by updating `version/version` on master. CI builds CLI archives and
   checksums, packages the extension, and publishes the server image when
-  Docker Hub credentials are configured. Store submission is manual.
+  private registry secrets (`REGISTRY_HOST`, `APP_NAME`, `REGISTRY_USERNAME`,
+  and `REGISTRY_PASSWORD`) are configured. Store submission is manual.
 
 ## Extension privacy
 
