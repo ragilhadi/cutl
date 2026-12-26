@@ -36,9 +36,6 @@ case "$ARCH" in
     aarch64|arm64)
         ARCH_TYPE="aarch64"
         ;;
-    armv7l)
-        ARCH_TYPE="armv7"
-        ;;
     *)
         echo "Unsupported architecture: $ARCH"
         exit 1
@@ -46,13 +43,17 @@ case "$ARCH" in
 esac
 
 PLATFORM="${OS_TYPE}-${ARCH_TYPE}"
+if [ "$PLATFORM" = "windows-aarch64" ]; then
+    echo "Unsupported platform: $PLATFORM (Windows releases are x86_64)"
+    exit 1
+fi
 
 echo "Installing cutl CLI for $PLATFORM..."
 echo "Install directory: $INSTALL_DIR"
 
 # Get the latest release version
 echo "Fetching latest release..."
-LATEST_RELEASE=$(curl -s "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+LATEST_RELEASE=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
 
 if [ -z "$LATEST_RELEASE" ]; then
     echo "Error: Could not fetch latest release information"
@@ -69,14 +70,33 @@ echo "Downloading from: $DOWNLOAD_URL"
 
 # Create temporary directory
 TMP_DIR=$(mktemp -d)
-trap "rm -rf $TMP_DIR" EXIT
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 # Download the release
-if ! curl -L -o "$TMP_DIR/cutl.tar.gz" "$DOWNLOAD_URL"; then
+if ! curl -fL -o "$TMP_DIR/cutl.tar.gz" "$DOWNLOAD_URL"; then
     echo "Error: Failed to download release"
     echo "URL: $DOWNLOAD_URL"
     exit 1
 fi
+
+# Verify the SHA256 checksum published alongside the asset
+CHECKSUM_URL="$DOWNLOAD_URL.sha256"
+if ! curl -fsL -o "$TMP_DIR/cutl.tar.gz.sha256" "$CHECKSUM_URL"; then
+    echo "Error: checksum file unavailable"
+    exit 1
+fi
+echo "Verifying checksum..."
+EXPECTED=$(awk 'NR == 1 { print $1 }' "$TMP_DIR/cutl.tar.gz.sha256")
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL=$(sha256sum "$TMP_DIR/cutl.tar.gz" | awk '{print $1}')
+else
+    ACTUAL=$(shasum -a 256 "$TMP_DIR/cutl.tar.gz" | awk '{print $1}')
+fi
+if [ "$EXPECTED" != "$ACTUAL" ]; then
+    echo "Error: Checksum verification failed"
+    exit 1
+fi
+echo "Checksum OK"
 
 # Extract the binary
 echo "Extracting..."

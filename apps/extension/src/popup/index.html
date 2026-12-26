@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Shorten with Cutl</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="popup" aria-label="Cutl URL shortener">
+    <header class="popup-header">
+      <span class="brand">Cutl</span>
+      <span id="server-host" class="server-host" title="Configured server"></span>
+      <a id="open-settings" class="settings-link" href="options/index.html" target="_blank" aria-label="Open Cutl settings">Settings</a>
+    </header>
+
+    <section class="fields">
+      <label for="destination">Destination URL</label>
+      <input id="destination" type="url" autocomplete="off" spellcheck="false"
+             placeholder="https://example.com/page" />
+
+      <label for="custom-code">Custom code <span class="optional">(optional)</span></label>
+      <input id="custom-code" type="text" maxlength="32" autocomplete="off"
+             placeholder="my-link" aria-describedby="code-count" />
+      <span id="code-count" class="hint" aria-live="off"></span>
+
+      <label for="ttl">Expiration</label>
+      <select id="ttl">
+        <option value="5m">5 minutes</option>
+        <option value="1h">1 hour</option>
+        <option value="1d">1 day</option>
+        <option value="3d">3 days</option>
+        <option value="7d">7 days</option>
+        <option value="30d">30 days</option>
+      </select>
+    </section>
+
+    <button id="shorten-btn" type="button">Shorten URL</button>
+
+    <section id="status" class="status" role="status" aria-live="polite"></section>
+
+    <section id="result" class="result hidden" aria-live="polite">
+      <div class="result-row">
+        <input id="short-url" type="text" readonly aria-label="Short URL" />
+        <button id="copy-btn" type="button" aria-label="Copy short URL">Copy</button>
+      </div>
+      <p id="expires" class="expires"></p>
+    </section>
+  </main>
+  <script type="module" src="index.js"></script>
+</body>
+</html>

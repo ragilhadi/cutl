@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Cutl Settings</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="options">
+    <h1>Cutl Settings</h1>
+
+    <section class="card">
+      <label for="server">API server origin</label>
+      <input id="server" type="url" autocomplete="off" spellcheck="false" placeholder="https://cutl.my.id" />
+      <p class="hint">
+        Must be HTTPS, or HTTP for localhost / 127.0.0.1 / ::1 development only.
+        Chrome grants host permissions per scheme and host (not per port or
+        path); the extension always sends requests to your exact origin.
+      </p>
+
+      <label for="token">Bearer token <span class="optional">(optional)</span></label>
+      <input id="token" type="password" autocomplete="off" placeholder="For protected Cutl servers" />
+      <label class="check">
+        <input id="remember" type="checkbox" /> Remember token on this device
+      </label>
+      <p class="hint">
+        Tokens are kept in your browser's session storage by default and
+        cleared when the browser closes. "Remember" stores it unencrypted on
+        this device. No sync storage is used.
+      </p>
+
+      <label for="ttl">Default expiration</label>
+      <select id="ttl">
+        <option value="5m">5 minutes</option>
+        <option value="1h">1 hour</option>
+        <option value="1d">1 day</option>
+        <option value="3d">3 days</option>
+        <option value="7d">7 days</option>
+        <option value="30d">30 days</option>
+      </select>
+    </section>
+
+    <section class="actions">
+      <button id="save-btn" type="button">Save</button>
+      <button id="test-btn" type="button">Test connection</button>
+      <button id="reset-btn" type="button">Reset</button>
+    </section>
+
+    <section id="status" class="status" role="status" aria-live="polite"></section>
+  </main>
+  <script type="module" src="index.js"></script>
+</body>
+</html>

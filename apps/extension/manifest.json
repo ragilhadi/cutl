@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Cutl - URL Shortener",
+  "version": "__VERSION__",
+  "description": "Shorten the current page or any URL using your Cutl server.",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": ["https://cutl.my.id/*"],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "http://[::1]/*"
+  ],
+  "action": {
+    "default_popup": "popup/index.html",
+    "default_title": "Shorten with Cutl",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "options_ui": {
+    "page": "options/index.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

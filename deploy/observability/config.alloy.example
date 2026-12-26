@@ -1,0 +1,49 @@
+# Grafana Alloy pipeline: receive OTLP logs from cutl and forward to Loki.
+#
+# This file is an example, not an integration-tested configuration. Validate
+# it with your installed Alloy version before deploying. Never expose the
+# OTLP receiver to the internet unauthenticated; keep cutl, Alloy and Loki on
+# a private Docker network. Configure auth/TLS below as appropriate.
+#
+# Deploy with compose override attaching the cutl API container to the
+# monitoring network; only ONE remote pipeline should be used (this receiver
+# or stdout tailing, not both) to avoid duplicate ingestion.
+
+otelcol.receiver.otlp "cutl" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    logs = [otelcol.processor.batch.cutl.input]
+  }
+}
+
+otelcol.processor.batch "cutl" {
+  timeout = "5s"
+  send_batch_size = 512
+
+  output {
+    logs = [otelcol.exporter.otlphttp.loki.input]
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "https://logs.example.com/otlp"
+
+    # Configure appropriate auth/TLS for your Loki endpoint, e.g.:
+    # basic_auth {
+    #   username = "cutl"
+    #   password = sys.env("LOKI_PASSWORD")
+    # }
+    # tls {
+    #   insecure = false
+    #   ca_pem = sys.env("LOKI_CA_PEM")
+    # }
+  }
+}
+
+# Loki must accept native OTLP ingestion (Grafana Loki >= 3.0) and store
+# structured metadata. Query example: {service_name="cutl"}
+# Do not create per-code or per-visitor dashboards; logs contain no codes.

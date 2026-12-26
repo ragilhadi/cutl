@@ -5,8 +5,8 @@ $ErrorActionPreference = "Stop"
 
 Write-Host "Installing cutl CLI for Windows..." -ForegroundColor Cyan
 
-# Detect architecture
-$arch = if ([Environment]::Is64BitOperatingSystem) { "x86_64" } else { "i686" }
+# Detect architecture (only x86_64 builds are released)
+$arch = "x86_64"
 $platform = "windows-$arch"
 
 # Installation directory
@@ -23,8 +23,8 @@ $release = Invoke-RestMethod -Uri $releaseUrl
 $version = $release.tag_name
 Write-Host "Latest version: $version"
 
-# Find the Windows asset
-$assetName = "cutl-$platform.zip"
+# Find the Windows asset (tar.gz, same naming as the shell platform targets)
+$assetName = "cutl-$platform.tar.gz"
 $asset = $release.assets | Where-Object { $_.name -eq $assetName }
 
 if (-not $asset) {
@@ -35,19 +35,31 @@ if (-not $asset) {
 $downloadUrl = $asset.browser_download_url
 Write-Host "Downloading from: $downloadUrl"
 
-# Download the archive
-$zipPath = "$env:TEMP\cutl-$platform.zip"
-Invoke-WebRequest -Uri $downloadUrl -OutFile $zipPath
+# Download and verify in a unique temporary directory.
+$extractDir = Join-Path $env:TEMP ("cutl-" + [Guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $extractDir | Out-Null
+try {
+    $archivePath = Join-Path $extractDir $assetName
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
+    $checksum = Invoke-RestMethod -Uri "$downloadUrl.sha256"
+    $sha256 = ($checksum.ToString().Trim() -split '\s+')[0]
 
-# Extract
-Write-Host "Extracting..."
-Expand-Archive -Path $zipPath -DestinationPath $env:TEMP -Force
+    Write-Host "Verifying checksum..."
+    $actual = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLower()
+    if ($actual -ne $sha256.ToLower()) {
+        throw "Checksum verification failed"
+    }
+    Write-Host "Checksum OK"
 
-# Move binary to install directory
-Move-Item -Path "$env:TEMP\cutl.exe" -Destination "$installDir\cutl.exe" -Force
-
-# Clean up
-Remove-Item -Path $zipPath -Force
+    Write-Host "Extracting..."
+    tar -xzf $archivePath -C $extractDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to extract the release archive"
+    }
+    Move-Item -Path "$extractDir\cutl.exe" -Destination "$installDir\cutl.exe" -Force
+} finally {
+    Remove-Item -Path $extractDir -Recurse -Force
+}
 
 Write-Host "`n✓ Installed to $installDir\cutl.exe" -ForegroundColor Green
 

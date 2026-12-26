@@ -1,0 +1,28 @@
+{
+  "name": "@cutl/cli",
+  "version": "2.0.0",
+  "type": "module",
+  "bin": {
+    "cutl": "./src/index.ts"
+  },
+  "dependencies": {
+    "@cutl/shared": "workspace:*",
+    "commander": "14.0.2"
+  },
+  "scripts": {
+    "dev": "bun src/index.ts",
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "bun test",
+    "compile": "bun build src/index.ts --compile --outfile dist/cutl",
+    "compile:linux-x64": "bun build --compile --target=bun-linux-x64 --outfile dist/cutl-linux-x64 src/index.ts",
+    "compile:linux-arm64": "bun build --compile --target=bun-linux-arm64 --outfile dist/cutl-linux-arm64 src/index.ts",
+    "compile:darwin-x64": "bun build --compile --target=bun-darwin-x64 --outfile dist/cutl-darwin-x64 src/index.ts",
+    "compile:darwin-arm64": "bun build --compile --target=bun-darwin-arm64 --outfile dist/cutl-darwin-arm64 src/index.ts",
+    "compile:windows-x64": "bun build --compile --target=bun-windows-x64 --outfile dist/cutl.exe src/index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}
