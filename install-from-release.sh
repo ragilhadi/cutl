@@ -63,17 +63,27 @@ fi
 
 echo "Latest version: $LATEST_RELEASE"
 
-# Construct download URL
-DOWNLOAD_URL="https://github.com/$REPO/releases/download/$LATEST_RELEASE/cutl-${PLATFORM}.tar.gz"
-
-echo "Downloading from: $DOWNLOAD_URL"
-
 # Create temporary directory
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# Download the release
-if ! curl -fL -o "$TMP_DIR/cutl.tar.gz" "$DOWNLOAD_URL"; then
+# Prefer compact XZ archives, falling back only when the asset is absent.
+DOWNLOAD_BASE="https://github.com/$REPO/releases/download/$LATEST_RELEASE/cutl-${PLATFORM}"
+DOWNLOAD_URL="$DOWNLOAD_BASE.tar.xz"
+ARCHIVE="$TMP_DIR/cutl.tar.xz"
+echo "Downloading from: $DOWNLOAD_URL"
+if STATUS=$(curl -fL -o "$ARCHIVE" -w '%{http_code}' "$DOWNLOAD_URL"); then
+    :
+elif [ "$STATUS" = "404" ]; then
+    DOWNLOAD_URL="$DOWNLOAD_BASE.tar.gz"
+    ARCHIVE="$TMP_DIR/cutl.tar.gz"
+    echo "XZ archive unavailable, downloading legacy gzip archive..."
+    if ! curl -fL -o "$ARCHIVE" "$DOWNLOAD_URL"; then
+        echo "Error: Failed to download release"
+        echo "URL: $DOWNLOAD_URL"
+        exit 1
+    fi
+else
     echo "Error: Failed to download release"
     echo "URL: $DOWNLOAD_URL"
     exit 1
@@ -81,16 +91,16 @@ fi
 
 # Verify the SHA256 checksum published alongside the asset
 CHECKSUM_URL="$DOWNLOAD_URL.sha256"
-if ! curl -fsL -o "$TMP_DIR/cutl.tar.gz.sha256" "$CHECKSUM_URL"; then
+if ! curl -fsL -o "$ARCHIVE.sha256" "$CHECKSUM_URL"; then
     echo "Error: checksum file unavailable"
     exit 1
 fi
 echo "Verifying checksum..."
-EXPECTED=$(awk 'NR == 1 { print $1 }' "$TMP_DIR/cutl.tar.gz.sha256")
+EXPECTED=$(awk 'NR == 1 { print $1 }' "$ARCHIVE.sha256")
 if command -v sha256sum >/dev/null 2>&1; then
-    ACTUAL=$(sha256sum "$TMP_DIR/cutl.tar.gz" | awk '{print $1}')
+    ACTUAL=$(sha256sum "$ARCHIVE" | awk '{print $1}')
 else
-    ACTUAL=$(shasum -a 256 "$TMP_DIR/cutl.tar.gz" | awk '{print $1}')
+    ACTUAL=$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')
 fi
 if [ "$EXPECTED" != "$ACTUAL" ]; then
     echo "Error: Checksum verification failed"
@@ -100,7 +110,10 @@ echo "Checksum OK"
 
 # Extract the binary
 echo "Extracting..."
-tar -xzf "$TMP_DIR/cutl.tar.gz" -C "$TMP_DIR"
+if ! tar -xf "$ARCHIVE" -C "$TMP_DIR"; then
+    echo "Error: Failed to extract the release archive. Ensure your tar supports XZ and gzip."
+    exit 1
+fi
 
 # Create install directory if it doesn't exist
 mkdir -p "$INSTALL_DIR"

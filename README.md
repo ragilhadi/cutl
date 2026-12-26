@@ -46,7 +46,8 @@ docker compose up -d --wait
 ```
 
 The production Compose file pulls `registry.ragilhadi.com/cutl:latest` and
-`redis:8.2.1-alpine`. The API and bundled UI bind to `127.0.0.1:3000`
+`redis:8.2.1-alpine`. The API image contains the Alpine Bun runtime, bundled
+server JavaScript, and built web assets. The API and bundled UI bind to `127.0.0.1:3000`
 by default (configurable with `CUTL_HOST_PORT`) for your reverse proxy. Redis persists its
 data in the `cutl_redis-data` named volume with AOF enabled and no published port.
 
@@ -122,6 +123,10 @@ Install (Linux/macOS x64 and arm64, Windows x64; no Bun needed):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ragilhadi/cutl/master/install-from-release.sh | bash
 ```
+
+Release archives use `.tar.xz` compression with SHA256 checksums. The
+installers also support earlier `.tar.gz` releases. Linux systems using GNU
+tar may need `xz` (for example, the `xz-utils` package) to extract XZ archives.
 
 Windows (PowerShell):
 

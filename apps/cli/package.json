@@ -15,12 +15,12 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit",
     "test": "bun test",
-    "compile": "bun build src/index.ts --compile --outfile dist/cutl",
-    "compile:linux-x64": "bun build --compile --target=bun-linux-x64 --outfile dist/cutl-linux-x64 src/index.ts",
-    "compile:linux-arm64": "bun build --compile --target=bun-linux-arm64 --outfile dist/cutl-linux-arm64 src/index.ts",
-    "compile:darwin-x64": "bun build --compile --target=bun-darwin-x64 --outfile dist/cutl-darwin-x64 src/index.ts",
-    "compile:darwin-arm64": "bun build --compile --target=bun-darwin-arm64 --outfile dist/cutl-darwin-arm64 src/index.ts",
-    "compile:windows-x64": "bun build --compile --target=bun-windows-x64 --outfile dist/cutl.exe src/index.ts"
+    "compile": "bun build src/index.ts --compile --minify --outfile dist/cutl",
+    "compile:linux-x64": "bun build --compile --minify --target=bun-linux-x64 --outfile dist/cutl-linux-x64 src/index.ts",
+    "compile:linux-arm64": "bun build --compile --minify --target=bun-linux-arm64 --outfile dist/cutl-linux-arm64 src/index.ts",
+    "compile:darwin-x64": "bun build --compile --minify --target=bun-darwin-x64 --outfile dist/cutl-darwin-x64 src/index.ts",
+    "compile:darwin-arm64": "bun build --compile --minify --target=bun-darwin-arm64 --outfile dist/cutl-darwin-arm64 src/index.ts",
+    "compile:windows-x64": "bun build --compile --minify --target=bun-windows-x64 --outfile dist/cutl.exe src/index.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5"

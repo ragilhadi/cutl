@@ -75,8 +75,9 @@ bun run web:dev               # Vite dev server (port 3234)
 `make help` mirrors the common targets. CI (`.github/workflows/test.yml`)
 runs lint, format check, typecheck, tests (with a Redis service container),
 and build smoke; release (`.github/workflows/release.yml`) triggers on
-changes to `version/version` and publishes `cutl-<platform>.tar.gz`
-(+sha256) CLI binaries and the extension zip.
+changes to `version/version` and publishes `cutl-<platform>.tar.xz`
+(+sha256) CLI binaries and the extension zip. Installers also support
+legacy `.tar.gz` releases.
 
 ## Code Style Guidelines
 
