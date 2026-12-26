@@ -33,6 +33,26 @@ docker run --rm -p 127.0.0.1:3234:3234 cutl-web
 
 Allow the separate web UI origin in `CORS_ORIGINS`.
 
+## Production deployment (private registry)
+
+On the production host, copy the `deploy/` directory and run:
+
+```bash
+cd deploy
+cp .env.example .env
+# Set BASE_URL and a stable RATE_LIMIT_HMAC_SECRET in .env.
+docker login registry.ragilhadi.com
+docker compose up -d --wait
+```
+
+The production Compose file pulls `registry.ragilhadi.com/cutl:latest` and
+`redis:8.2.1-alpine`. The API and bundled UI bind to `127.0.0.1:3000`
+by default (configurable with `CUTL_HOST_PORT`) for your reverse proxy. Redis persists its
+data in the `cutl_redis-data` named volume with AOF enabled and no published port.
+
+Run `docker compose up -d --wait` again from `deploy/` to pull and deploy a
+new release. Keep the same `.env` and Redis volume across updates.
+
 ## Quick start (native)
 
 Requires [Bun](https://bun.sh) 1.4+ and Redis:
