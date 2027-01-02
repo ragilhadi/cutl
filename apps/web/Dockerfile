@@ -17,7 +17,8 @@ RUN bun install --frozen-lockfile
 COPY apps/web apps/web
 COPY packages/shared packages/shared
 ARG VITE_API_BASE_URL=https://cutl.my.id
-RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" bun run web:build
+ARG VITE_SITE_URL=https://cutl.my.id
+RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" VITE_SITE_URL="$VITE_SITE_URL" bun run web:build
 
 # Production stage - serve with Node.js
 FROM node:20-alpine
@@ -34,4 +35,4 @@ COPY --from=builder /app/apps/web/dist ./dist
 EXPOSE 3234
 
 # Serve the static files
-CMD ["serve", "-s", "dist", "-l", "3234"]
+CMD ["serve", "dist", "-l", "3234"]

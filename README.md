@@ -7,7 +7,7 @@ collected.
 
 - Repo: https://github.com/ragilhadi/cutl
 - Public API: https://cutl.my.id
-- Web UI: https://web.cutl.my.id
+- Web UI: https://cutl.my.id/
 - License: MIT
 
 ## Quick start (Docker, recommended)
@@ -32,6 +32,14 @@ docker run --rm -p 127.0.0.1:3234:3234 cutl-web
 ```
 
 Allow the separate web UI origin in `CORS_ORIGINS`.
+
+The web build generates search metadata, `/robots.txt`, and `/sitemap.xml`
+for `https://cutl.my.id/`. For a different public website origin, set
+`VITE_SITE_URL=https://your-domain.example` before running `bun run web:build`
+or pass it as a Docker build argument. The source Compose build also reads
+`VITE_SITE_URL` from the environment or root `.env`.
+After deployment, submit the canonical site's `/sitemap.xml` in Google Search
+Console.
 
 ## Production deployment (private registry)
 

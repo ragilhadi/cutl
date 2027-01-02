@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
+      args:
+        VITE_SITE_URL: ${VITE_SITE_URL:-https://cutl.my.id}
     container_name: cutl
     restart: unless-stopped
     stop_grace_period: 20s
