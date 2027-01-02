@@ -23,6 +23,6 @@
     "compile:windows-x64": "bun build --compile --minify --target=bun-windows-x64 --outfile dist/cutl.exe src/index.ts"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5"
+    "@types/bun": "1.5.0"
   }
 }
