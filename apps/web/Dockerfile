@@ -21,7 +21,7 @@ ARG VITE_SITE_URL=https://cutl.my.id
 RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" VITE_SITE_URL="$VITE_SITE_URL" bun run web:build
 
 # Production stage - serve with Node.js
-FROM node:20-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
