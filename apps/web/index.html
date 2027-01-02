@@ -2,11 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="cutl - A simple, fast URL shortener with custom codes and expiration times" />
+  <meta name="description" content="Shorten URLs for free with cutl, an open-source URL shortener. Create custom short links that expire automatically, without visitor tracking." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="__CUTL_SITE_ORIGIN__/" />
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="cutl" />
+  <meta property="og:title" content="cutl — Free URL Shortener with Custom Links" />
+  <meta property="og:description" content="Shorten URLs with custom codes and automatic expiry. Free, open source, and privacy-friendly." />
+  <meta property="og:url" content="__CUTL_SITE_ORIGIN__/" />
+  <meta property="og:image" content="__CUTL_SITE_ORIGIN__/social-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="cutl — Free URL shortener with custom links" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="cutl — Free URL Shortener with Custom Links" />
+  <meta name="twitter:description" content="Shorten URLs with custom codes and automatic expiry. Free, open source, and privacy-friendly." />
+  <meta name="twitter:image" content="__CUTL_SITE_ORIGIN__/social-preview.png" />
+  <meta name="twitter:image:alt" content="cutl — Free URL shortener with custom links" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "cutl",
+      "url": "__CUTL_SITE_ORIGIN__/",
+      "description": "Free, open-source URL shortener with custom links and automatic expiration."
+    }
+  </script>
   <meta name="theme-color" content="#f6f7fb" />
-  <title>cutl — URL Shortener</title>
+  <title>cutl — Free URL Shortener with Custom Links</title>
   <meta name="referrer" content="no-referrer" />
   <script>
     // Theme flash prevention - must stay in sync with THEME_KEY in App.ts
@@ -23,7 +51,114 @@
   </script>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <div class="site">
+      <header class="site-header">
+        <div class="shell header-inner">
+          <a class="brand" href="/" aria-label="cutl home">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">cutl<span>.</span></span>
+          </a>
+          <nav class="header-nav" aria-label="Main navigation">
+            <a href="#shortener">Shorten</a>
+            <a href="#tools">Tools</a>
+            <a href="#about">About</a>
+          </nav>
+          <div class="header-actions">
+            <a class="header-github" href="https://github.com/ragilhadi/cutl" target="_blank" rel="noopener noreferrer">
+              GitHub <span aria-hidden="true">↗</span>
+            </a>
+            <button type="button" id="theme-toggle" class="icon-button theme-toggle" aria-label="Switch color theme"></button>
+          </div>
+        </div>
+      </header>
+
+      <main class="shell main-layout">
+        <section class="hero" id="shortener" aria-labelledby="hero-title">
+          <div class="hero-intro">
+            <h1 id="hero-title">Free URL<br><span>shortener.</span></h1>
+            <p class="hero-description">Shorten long URLs with cutl, an open-source link shortener with custom codes and automatic expiry.</p>
+
+            <div class="link-example" aria-label="Example of a shortened link">
+              <div class="example-label">Example</div>
+              <div class="example-original">https://example.com/articles/better-links</div>
+              <div class="example-connector" aria-hidden="true"><span>↓</span></div>
+              <div class="example-short"><span class="example-link-mark" aria-hidden="true">↗</span><span>cutl.my.id/<strong>my-link</strong></span></div>
+            </div>
+
+            <div class="hero-trust">
+              <span><span class="trust-check" aria-hidden="true">✓</span> Open source</span>
+              <span><span class="trust-check" aria-hidden="true">✓</span> No visitor tracking</span>
+            </div>
+          </div>
+
+          <div class="shortener-panel">
+            <div class="panel-heading">
+              <h2>Create a short link</h2>
+            </div>
+            <div id="error-banner" class="error-banner" role="alert" hidden></div>
+            <div id="form-container"></div>
+            <noscript>Enable JavaScript to create a short link.</noscript>
+            <div id="result-container"></div>
+          </div>
+        </section>
+
+        <section id="tools" class="tools-section" aria-labelledby="tools-title">
+          <div class="section-heading">
+            <h2 id="tools-title">Cutl, wherever you work.</h2>
+            <a href="https://github.com/ragilhadi/cutl#readme" target="_blank" rel="noopener noreferrer">
+              Documentation <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <div class="tools-grid">
+            <div id="install-container" class="install-container">
+              <article class="tool-card">
+                <h3>Command line</h3>
+                <p>Shorten URLs from your terminal on Linux, macOS, or Windows. Get the <a href="https://github.com/ragilhadi/cutl/releases/latest">cutl CLI</a>.</p>
+              </article>
+            </div>
+            <article class="tool-card extension-card">
+              <div class="tool-icon browser-icon" aria-hidden="true"><span></span></div>
+              <h3>Chrome extension</h3>
+              <p>Shorten the page you're on, choose an expiration, and copy the result from your browser toolbar.</p>
+              <a class="secondary-button" href="https://github.com/ragilhadi/cutl/releases/latest" target="_blank" rel="noopener noreferrer">
+                Get the extension <span aria-hidden="true">↗</span>
+              </a>
+              <p class="extension-note">Download and extract the extension ZIP. In Chrome, open <code>chrome://extensions</code>, enable Developer mode, and choose Load unpacked.</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="about" class="tools-section" aria-labelledby="about-title">
+          <div class="section-heading">
+            <h2 id="about-title">About the cutl link shortener</h2>
+          </div>
+          <div class="feature-grid">
+            <article class="tool-card">
+              <h3>How do I shorten a URL?</h3>
+              <p>Paste a long HTTP or HTTPS URL into the form, optionally choose a custom short link code, set an expiration time, and copy your new shareable link.</p>
+            </article>
+            <article class="tool-card">
+              <h3>How long do short links last?</h3>
+              <p>Create temporary short URLs that expire automatically. Choose a lifetime from 5 minutes to 30 days. The default is 7 days.</p>
+            </article>
+            <article class="tool-card">
+              <h3>Can I host my own URL shortener?</h3>
+              <p>Yes. cutl is free and open source with no visitor tracking. <a href="https://github.com/ragilhadi/cutl#quick-start-docker-recommended">Self-host cutl</a> with Docker and Redis, or integrate the <a href="https://github.com/ragilhadi/cutl#http-api">URL shortener API</a> into your apps.</p>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="shell footer-inner">
+          <span>© <span id="copyright-year"></span> cutl</span>
+          <span>Self-hosted. Free and open source.</span>
+          <a href="https://github.com/ragilhadi/cutl#privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

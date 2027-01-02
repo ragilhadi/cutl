@@ -10,7 +10,7 @@ import { corsPlugin } from './plugins/cors'
 import { ApiError, errorHandler } from './plugins/error'
 import { createCreationGuard } from './plugins/rate-limit'
 import { creationLoggingPlugin } from './plugins/request-logger'
-import { loadStaticAssets, serveStatic } from './plugins/static-assets'
+import { loadStaticAssets, serveStatic, WEB_PUBLIC_FILES } from './plugins/static-assets'
 
 export interface AppDependencies {
   store: RedisStore
@@ -74,6 +74,7 @@ export function createApp(deps: AppDependencies) {
   const webAssetsPlugin = assets
     ? new Elysia({ name: 'cutl-web' })
         .get('/', () => serveStatic(assets, '/'))
+        .head('/', () => serveStatic(assets, '/', true))
         .get('/assets/*', ({ params }) =>
           serveStatic(
             assets,
@@ -81,6 +82,13 @@ export function createApp(deps: AppDependencies) {
           ),
         )
     : new Elysia({ name: 'cutl-web-disabled' })
+
+  if (assets) {
+    for (const path of WEB_PUBLIC_FILES) {
+      webAssetsPlugin.get(path, () => serveStatic(assets, path))
+      webAssetsPlugin.head(path, () => serveStatic(assets, path, true))
+    }
+  }
 
   const openapiPlugin = config.openapiEnabled
     ? openapi({

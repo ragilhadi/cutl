@@ -50,87 +50,8 @@ export class App {
   }
 
   init(): void {
-    this.appElement.innerHTML = `
-      <div class="site">
-        <header class="site-header">
-          <div class="shell header-inner">
-            <a class="brand" href="/" aria-label="cutl home">
-              <span class="brand-mark" aria-hidden="true"></span>
-              <span class="brand-name">cutl<span>.</span></span>
-            </a>
-            <nav class="header-nav" aria-label="Main navigation">
-              <a href="#shortener">Shorten</a>
-              <a href="#tools">Tools</a>
-            </nav>
-            <div class="header-actions">
-              <a class="header-github" href="https://github.com/ragilhadi/cutl" target="_blank" rel="noopener noreferrer">
-                GitHub <span aria-hidden="true">↗</span>
-              </a>
-              <button type="button" id="theme-toggle" class="icon-button theme-toggle"></button>
-            </div>
-          </div>
-        </header>
-
-        <main class="shell main-layout">
-          <section class="hero" id="shortener" aria-labelledby="hero-title">
-            <div class="hero-intro">
-              <h1 id="hero-title">Long URLs.<br><span>Short links.</span></h1>
-              <p class="hero-description">Create a shareable URL with a custom code and automatic expiry.</p>
-
-              <div class="link-example" aria-label="Example of a shortened link">
-                <div class="example-label">Example</div>
-                <div class="example-original">https://example.com/articles/better-links</div>
-                <div class="example-connector" aria-hidden="true"><span>↓</span></div>
-                <div class="example-short"><span class="example-link-mark" aria-hidden="true">↗</span><span>cutl.my.id/<strong>my-link</strong></span></div>
-              </div>
-
-              <div class="hero-trust">
-                <span><span class="trust-check" aria-hidden="true">✓</span> Open source</span>
-                <span><span class="trust-check" aria-hidden="true">✓</span> No visitor tracking</span>
-              </div>
-            </div>
-
-            <div class="shortener-panel">
-              <div class="panel-heading">
-                <h2>Create a short link</h2>
-              </div>
-              <div id="error-banner" class="error-banner" role="alert" hidden></div>
-              <div id="form-container"></div>
-              <div id="result-container"></div>
-            </div>
-          </section>
-
-          <section id="tools" class="tools-section" aria-labelledby="tools-title">
-            <div class="section-heading">
-              <h2 id="tools-title">Cutl, wherever you work.</h2>
-              <a href="https://github.com/ragilhadi/cutl#readme" target="_blank" rel="noopener noreferrer">
-                Documentation <span aria-hidden="true">↗</span>
-              </a>
-            </div>
-            <div class="tools-grid">
-              <div id="install-container" class="install-container"></div>
-              <article class="tool-card extension-card">
-                <div class="tool-icon browser-icon" aria-hidden="true"><span></span></div>
-                <h3>Chrome extension</h3>
-                <p>Shorten the page you're on, choose an expiration, and copy the result from your browser toolbar.</p>
-                <a class="secondary-button" href="https://github.com/ragilhadi/cutl/releases/latest" target="_blank" rel="noopener noreferrer">
-                  Get the extension <span aria-hidden="true">↗</span>
-                </a>
-                <p class="extension-note">Download and extract the extension ZIP. In Chrome, open <code>chrome://extensions</code>, enable Developer mode, and choose Load unpacked.</p>
-              </article>
-            </div>
-          </section>
-        </main>
-
-        <footer class="site-footer">
-          <div class="shell footer-inner">
-            <span>© ${new Date().getFullYear()} cutl</span>
-            <span>Self-hosted. Free and open source.</span>
-            <a href="https://github.com/ragilhadi/cutl#privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
-          </div>
-        </footer>
-      </div>
-    `
+    const copyrightYear = this.appElement.querySelector('#copyright-year')
+    if (copyrightYear) copyrightYear.textContent = String(new Date().getFullYear())
 
     const themeButton = this.appElement.querySelector<HTMLButtonElement>('#theme-toggle')
     if (themeButton) {

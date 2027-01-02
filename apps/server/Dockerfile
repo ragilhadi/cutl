@@ -19,7 +19,8 @@ COPY apps/web apps/web
 COPY apps/cli apps/cli
 COPY packages/shared packages/shared
 COPY version version
-RUN VITE_API_BASE_URL=same-origin bun run web:build
+ARG VITE_SITE_URL=https://cutl.my.id
+RUN VITE_API_BASE_URL=same-origin VITE_SITE_URL="$VITE_SITE_URL" bun run web:build
 RUN bun run --cwd apps/server bundle
 
 # Stage 2: Only the Bun runtime and bundled application
