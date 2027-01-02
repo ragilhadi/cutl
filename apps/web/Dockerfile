@@ -1,5 +1,5 @@
 # Build stage
-FROM oven/bun:1.4.4-alpine AS builder
+FROM oven/bun:1.5.0-alpine AS builder
 WORKDIR /app
 
 # Run from the repository root so workspace dependencies are available.
