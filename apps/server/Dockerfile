@@ -24,9 +24,12 @@ RUN VITE_API_BASE_URL=same-origin VITE_SITE_URL="$VITE_SITE_URL" bun run web:bui
 RUN bun run --cwd apps/server bundle
 
 # Stage 2: Only the Bun runtime and bundled application
-FROM oven/bun:1.4.4-alpine
+FROM oven/bun:1.4.4-alpine AS runtime
 
 WORKDIR /app
+
+# Apply current Alpine security updates to the shipped runtime.
+RUN apk upgrade --no-cache
 
 ENV NODE_ENV=production
 ENV WEB_DIST=/app/web-dist
