@@ -1,5 +1,5 @@
 # Stage 1: Build the server bundle and web assets
-FROM oven/bun:1.4.4-alpine AS builder
+FROM oven/bun:1.5.0-alpine AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN VITE_API_BASE_URL=same-origin VITE_SITE_URL="$VITE_SITE_URL" bun run web:bui
 RUN bun run --cwd apps/server bundle
 
 # Stage 2: Only the Bun runtime and bundled application
-FROM oven/bun:1.4.4-alpine AS runtime
+FROM oven/bun:1.5.0-alpine AS runtime
 
 WORKDIR /app
 
